@@ -30,16 +30,17 @@ FLASH = {"4MB": "CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y",
          "16MB": "CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y"}
 # feature keys whose value is boolean True -> compile the module in (HAS_*). "addon" strings are
 # left out (not compiled by default; unlocked at runtime by the capability probe).
-HAS_KEYS = ("wifi", "ble", "bt_classic", "display", "ir_rx", "ir_tx", "gps", "subghz", "nrf24", "nfc", "storage")
+HAS_KEYS = ("wifi", "wifi_5ghz", "ble", "bt_classic", "display", "ir_rx", "ir_tx", "gps",
+            "subghz", "nrf24", "nfc", "storage")
 # feature keys that can be an "addon" (external module on operator pins) -> CONFIG_LXVEOS_ADDON_*. The op
 # catalog reports these "attachable" when not built-in. wifi/ble/bt_classic/display are soldered silicon, never
 # add-ons. Must match the CONFIG_LXVEOS_ADDON_* symbols declared in components/lxveos_config/Kconfig.
 ADDON_KEYS = ("storage", "gps", "ir_rx", "ir_tx", "subghz", "nrf24", "nfc")
 # ESP32 families LxveOS targets. An idf_target outside this set can't be built by ESP-IDF v6.
 KNOWN_TARGETS = ("esp32", "esp32s2", "esp32s3", "esp32c2", "esp32c3", "esp32c5", "esp32c6", "esp32h2", "esp32p4")
-# Feature-map values allowed by the manifest's honesty rule: compiled-in (True), absent (False),
-# or runtime-unlockable hardware add-on ("addon").
-FEATURE_VALUES = (True, False, "addon")
+# ESP32-C5 is the only currently supported ESP-IDF target with a 5 GHz Wi-Fi PHY. Keep this explicit:
+# ESP32-C6 is Wi-Fi 6, but 2.4 GHz only, and must never acquire the cap through a family-name guess.
+WIFI_5GHZ_TARGETS = ("esp32c5",)
 # Fixed (non-runtime-probe) panel drivers each get a compile-time selector (LXVEOS_DISP_DRIVER_IS_<DRIVER>)
 # so the BSP's create_panel() can #if on the concrete driver — a driver STRING can't be preprocessed. The
 # classic CYD is a runtime probe (ILI9341 vs ST7789) and needs no selector. Add a driver here AND a
@@ -48,6 +49,16 @@ FEATURE_VALUES = (True, False, "addon")
 # create_panel()'s #else fires a compile-time #error if a HAS_PINS board's selector has no matching branch.
 # Each name must already be a valid C identifier tail (letters/digits only).
 FIXED_DISPLAY_DRIVERS = ("ST7796", "ST7789V2", "AXS15231B")
+
+
+def _valid_feature_value(value):
+    """True only for JSON booleans or the literal add-on marker.
+
+    Python considers ``1 == True`` and ``0 == False``. Ordinary membership
+    checks against booleans would therefore accept numeric JSON values even
+    though the generator deliberately uses identity checks and would emit no gate.
+    """
+    return type(value) is bool or value == "addon"
 
 
 def validate_manifest(boards, root=ROOT):
@@ -98,8 +109,18 @@ def validate_manifest(boards, root=ROOT):
             errs.append(f"{p} 'features' must be an object")
         else:
             for k, v in feats.items():
-                if v not in FEATURE_VALUES:
+                if k not in HAS_KEYS:
+                    errs.append(f"{p} unknown feature '{k}' (known: {', '.join(HAS_KEYS)})")
+                if not _valid_feature_value(v):
                     errs.append(f"{p} feature '{k}'={v!r} must be one of true/false/\"addon\"")
+                elif v == "addon" and k not in ADDON_KEYS:
+                    errs.append(f"{p} feature '{k}' cannot be an addon")
+            if feats.get("wifi_5ghz") is True:
+                if feats.get("wifi") is not True:
+                    errs.append(f"{p} wifi_5ghz=true requires wifi=true")
+                if target not in WIFI_5GHZ_TARGETS:
+                    errs.append(f"{p} wifi_5ghz=true is unsupported on target '{target}' "
+                                f"(supported: {', '.join(sorted(WIFI_5GHZ_TARGETS))})")
         # display block completeness (only when a panel is present)
         d = b.get("display", {})
         if isinstance(d, dict) and d.get("present"):

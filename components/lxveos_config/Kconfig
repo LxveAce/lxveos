@@ -6,6 +6,11 @@ menu "LxveOS"
         bool "Wi-Fi recon (scan/monitor/pcap; deauth = DETECTION only)"
         default y
 
+    config LXVEOS_HAS_WIFI_5GHZ
+        bool "5 GHz Wi-Fi PHY (ESP32-C5 only; band switching, not simultaneous dual-band)"
+        depends on IDF_TARGET_ESP32C5 && LXVEOS_HAS_WIFI
+        default n
+
     config LXVEOS_HAS_BLE
         bool "BLE recon (NimBLE scan/analyze)"
         default n

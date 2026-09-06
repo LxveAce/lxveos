@@ -1,20 +1,20 @@
 # Managed-dependency version pins for the ESP-IDF Component Manager (drift gate; see scripts/check_deps.py).
 #
-# The Component Manager resolves the caret ranges declared in each component's idf_component.yml
-# (components/lxveos_board -> esp_lcd_ili9341 "^2.0"; components/lxveos_gui -> esp_lvgl_port "^2", lvgl "^9")
-# down to these exact versions. dependencies.lock is regenerated (and git-ignored) every build, so this file
-# is the committed record of what those ranges are EXPECTED to resolve to. CI runs check_deps.py against the
-# freshly generated lock and fails the build on any drift, so a new upstream minor/patch can't slip into a
-# security-firmware build unreviewed. To adopt an upgrade, bump the version here in the same commit.
+# The five direct registry dependencies are declared at these exact reviewed versions in the two
+# idf_component.yml files. This file is the complete policy for the generated dependencies.lock: those direct
+# pins plus every expected registry transitive. CI runs check_deps.py against the freshly generated lock and
+# fails on missing, changed, or unexpected components. Adopt an upgrade by changing its manifest (when direct)
+# and this policy in the same reviewed commit.
 #
-# This lists EVERY registry component in the resolved lock, direct and transitive: cmake_utilities is pulled
-# in transitively (an esp_lcd/esp_lvgl_port build helper), so it is pinned too — a transitive bump is just as
-# much a supply-chain change as a direct one. The `idf` pseudo-dependency is not a registry component and is
-# not pinned here (the check ignores it). If a new transitive dep appears, CI fails "UNEXPECTED": review it,
-# then add its pin here in the same commit.
+# Direct: atanisoft/esp_lcd_touch_xpt2046, espressif/esp_lcd_ili9341, espressif/esp_lcd_st7796,
+# espressif/esp_lvgl_port, and lvgl/lvgl. Explicit transitives: espressif/cmake_utilities and
+# espressif/esp_lcd_touch. The `idf` pseudo-dependency is not a registry component and is not pinned here (the
+# check ignores it). If a new transitive appears, CI fails "UNEXPECTED": review it, then add its pin here.
 #
-# Format: <namespace/component> <exact-version>   (versions verified from CI build 29434291479 + the ESP
-# Component Registry, IDF v6.0.2)
+# Format: <namespace/component> <exact-version>
+# Versions were recorded from CI builds 29434291479 and 31352315340 and cross-checked against their primary
+# ESP Component Registry release records on 2026-09-06. This file records version policy, not component hashes;
+# the generated dependencies.lock remains the per-build content record.
 atanisoft/esp_lcd_touch_xpt2046 1.0.6
 espressif/cmake_utilities 0.5.3
 espressif/esp_lcd_ili9341 2.0.2

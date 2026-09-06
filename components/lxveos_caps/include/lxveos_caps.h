@@ -28,7 +28,8 @@ typedef enum {
     LXVEOS_CAP_NFC,
     // 5 GHz Wi-Fi is a distinct radio capability: the M0 fleet is ESP32/ESP32-S3 (2.4 GHz-only), so no board
     // sets CONFIG_LXVEOS_HAS_WIFI_5GHZ and this bit is never active — a 5 GHz op honestly reports "unavailable"
-    // (this silicon can't) rather than "planned" (coming soon). A future dual-band board (ESP32-C5/C6) declares it.
+    // (this silicon can't) rather than "planned" (coming soon). A future ESP32-C5 board declares it. ESP32-C6 is
+    // Wi-Fi 6 but 2.4 GHz-only, so it must not set this bit.
     LXVEOS_CAP_WIFI_5GHZ,
     // IR transmit is a capability distinct from IR receive: a board can carry an IR demodulator (RX) without an
     // IR LED (TX), or the reverse, so the two directions can't be honestly advertised from one bit. Appended here

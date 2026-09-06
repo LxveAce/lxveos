@@ -1,0 +1,4 @@
+# Chip-family defaults: ESP32-C5. Keep this file present before adding a C5 board to the CI matrix because
+# build-matrix.yml explicitly chains sdkconfig.defaults.<target>. Board-specific flash/PSRAM settings belong
+# in boards/<board>/sdkconfig.defaults after the exact production module/SKU is confirmed and brought up.
+CONFIG_IDF_TARGET="esp32c5"

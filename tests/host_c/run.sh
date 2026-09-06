@@ -133,6 +133,12 @@ build_arm -DLXVEOS_TX_DISABLE  # conservative build: the emitter is stripped
     "$here/test_spibus.c" "$root/components/lxveos_spibus/src/lxveos_spibus_policy.c" -o "$out"
 "$out"
 
+# --- capability mask: a C5 build can carry the distinct 5 GHz bit end-to-end ---
+"$CC" -std=gnu11 -O1 -Wall -DCONFIG_LXVEOS_HAS_WIFI_5GHZ=1 \
+    -I"$root/components/lxveos_caps/include" -I"$here/stubs" \
+    "$here/test_caps.c" "$root/components/lxveos_caps/src/lxveos_caps.c" -o "$out"
+"$out"
+
 # on-device GUI text composition (arm banner + per-op label + detail card): real op catalog + caps
 #     registry, driven off a fixture sdkconfig.h (Wi-Fi board + sub-GHz add-on) so every op-status glyph is exercised ---
 "$CC" -std=gnu11 -O1 -Wall \

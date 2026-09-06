@@ -101,6 +101,67 @@ def test_addon_features_emit_addon_config():
     assert saw_addon, "no board exercised an addon feature — manifest/test drift"
 
 
+def _headless_radio_board(target: str, features: dict) -> dict:
+    return {
+        "chip": target,
+        "psram": False,
+        "flash_size": "4MB",
+        "display": {"present": False},
+        "input": [],
+        "ui_profile": "headless",
+        "features": features,
+        "build": {
+            "idf_target": target,
+            "partition_csv": "partitions/partitions_4mb_single.csv",
+            "optimize": "size",
+        },
+    }
+
+
+def test_5ghz_capability_accepts_c5_and_emits_both_wifi_gates():
+    board = _headless_radio_board("esp32c5", {"wifi": True, "wifi_5ghz": True})
+    assert g.validate_manifest({"c5_headless": board}) == []
+
+    text = g.sdkconfig_lines("c5_headless", board)
+    assert "CONFIG_LXVEOS_HAS_WIFI=y" in text
+    assert "CONFIG_LXVEOS_HAS_WIFI_5GHZ=y" in text
+
+
+def test_5ghz_targets_have_ci_target_defaults_files():
+    for target in g.WIFI_5GHZ_TARGETS:
+        assert (ROOT / f"sdkconfig.defaults.{target}").is_file(), (
+            f"CI explicitly chains sdkconfig.defaults.{target}; add it before a {target} matrix row"
+        )
+
+
+def test_5ghz_capability_rejects_non_c5_and_missing_base_wifi():
+    c6 = _headless_radio_board("esp32c6", {"wifi": True, "wifi_5ghz": True})
+    errs = g.validate_manifest({"c6_headless": c6})
+    assert any("wifi_5ghz=true is unsupported" in err for err in errs)
+
+    c5_without_wifi = _headless_radio_board("esp32c5", {"wifi_5ghz": True})
+    errs = g.validate_manifest({"c5_headless": c5_without_wifi})
+    assert any("wifi_5ghz=true requires wifi=true" in err for err in errs)
+
+    c5_addon = _headless_radio_board("esp32c5", {"wifi": True, "wifi_5ghz": "addon"})
+    errs = g.validate_manifest({"c5_headless": c5_addon})
+    assert any("wifi_5ghz' cannot be an addon" in err for err in errs)
+
+
+def test_manifest_rejects_unknown_feature_names():
+    board = _headless_radio_board("esp32", {"wifi": True, "wifi_5gzh": True})
+    errs = g.validate_manifest({"typo_board": board})
+    assert any("unknown feature 'wifi_5gzh'" in err for err in errs)
+
+
+def test_manifest_rejects_non_boolean_json_feature_values():
+    for invalid in (0, 1, 1.0, None, "true", [], {}):
+        board = _headless_radio_board("esp32c5", {"wifi": True, "wifi_5ghz": invalid})
+        errs = g.validate_manifest({"c5_headless": board})
+        assert any("must be one of true/false" in err for err in errs), (invalid, errs)
+        assert "CONFIG_LXVEOS_HAS_WIFI_5GHZ=y" not in g.sdkconfig_lines("c5_headless", board)
+
+
 def test_display_boards_emit_driver_defines():
     for bid, b in BOARDS.items():
         h = g.board_info_h(bid, b)

@@ -36,7 +36,7 @@ The `status` line is always available regardless of `bridge` state: it's the das
 | type | fields | source | notes |
 |---|---|---|---|
 | `bridge` | `state=on\|off` | `bridge` | emission toggle ack |
-| `status` | `board` `chip` `ui` `fw` `panel` `caps`(hex bitmask) `ops=<ready>/<planned>/<attachable+unavailable>` `ops_attach=<n>` (of the 3rd number, how many are attachable vs truly unavailable) `heap` `arm=safe\|pending\|armed\|tx_disabled` `tx=0\|1` | `status` | always available, not gated by `bridge` (the dashboard poll). `caps` decodes by bit to wifi/ble/bt_classic/display/storage/gps/ir/subghz/nrf24/nfc; `arm`/`tx` are also emitted here so CC tracks arm state from the poll alone |
+| `status` | `board` `chip` `ui` `fw` `panel` `caps`(hex bitmask) `ops=<ready>/<planned>/<attachable+unavailable>` `ops_attach=<n>` (of the 3rd number, how many are attachable vs truly unavailable) `heap` `arm=safe\|pending\|armed\|tx_disabled` `tx=0\|1` | `status` | always available, not gated by `bridge` (the dashboard poll). `caps` uses the stable bit table below; `arm`/`tx` are also emitted here so CC tracks arm state from the poll alone |
 | `ap` | `bssid`(mac) `ssid`(hex) `ch` `rssi` `auth` | `scan` | one per AP found |
 | `sta` | `mac`(mac) `ap`(mac) `rssi` `frames` `essid`(hex) | `stations` | client station; `ap` = associated BSSID, `essid` its ESSID if a beacon was also seen, `frames` = data frames observed |
 | `probe` | `ssid`(hex) `seen` `rssi` | `probes` | one per directed SSID a nearby device is hunting for; `seen` = probe-request frames. No client MAC: the passive probe scan aggregates by SSID, not by device |
@@ -48,6 +48,25 @@ The `status` line is always available regardless of `bridge` state: it's the das
 | `alert` | `kind=deauth\|pwnagotchi\|eviltwin\|weak\|wps\|tracker\|flipper\|meta\|skimmer\|flock\|surveil\|bleflood\|blehid\|watch` `...`(kind-specific) | `defend`/`pwnwatch`/`eviltwin`/`apaudit`/`btracker`/`flipper`/`meta`/`skimmer`/`flock`/`surveil`/`bleflood`/`blehid`/`watch` | a detector fired; `kind` selects the field set below |
 | `snapshot` | `aps` `open` `wps` `bles` `trackers` | `airspace` (custom) | airspace occupancy counts; `bles`/`trackers` present only when BLE is active |
 | `done` | `of=<cmd>` `n=<count>` | `scan`/`stations`/`probes`/`blescan` | end-of-listing marker so CC knows the batch is complete |
+
+### `caps` bit assignments
+
+The `LXVEOS/1` bit positions are a wire-level ABI. Append new capabilities; never reorder existing ones.
+
+| bit | capability |
+|---:|---|
+| 0 | `wifi` |
+| 1 | `ble` |
+| 2 | `bt_classic` |
+| 3 | `display` |
+| 4 | `storage` |
+| 5 | `gps` |
+| 6 | `ir_rx` |
+| 7 | `subghz` |
+| 8 | `nrf24` |
+| 9 | `nfc` |
+| 10 | `wifi_5ghz` |
+| 11 | `ir_tx` |
 
 ### `alert` kind-specific fields (the detector that fires it in parentheses)
 - `deauth` (`defend`): `bssid`(mac, busiest source) `count`(total deauth+disassoc) `deauth` `disassoc`. Fired only when count > 0.

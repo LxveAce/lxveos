@@ -39,6 +39,9 @@ static lxveos_cap_mask_t builtin_mask(void)
 #ifdef CONFIG_LXVEOS_HAS_WIFI
     m |= CAP_BIT(LXVEOS_CAP_WIFI);
 #endif
+#ifdef CONFIG_LXVEOS_HAS_WIFI_5GHZ
+    m |= CAP_BIT(LXVEOS_CAP_WIFI_5GHZ);
+#endif
 #ifdef CONFIG_LXVEOS_HAS_BLE
     m |= CAP_BIT(LXVEOS_CAP_BLE);
 #endif

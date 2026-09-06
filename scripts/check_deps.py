@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """Managed-dependency drift gate for LxveOS.
 
-The ESP-IDF Component Manager resolves the caret version ranges in each component's idf_component.yml
-(e.g. lvgl "^9") into concrete versions and writes them to dependencies.lock at build time. That lock is
-NOT committed (it's git-ignored and regenerated every build), so without a check a new upstream minor/patch
-can silently enter a security-firmware build. This gate reads the freshly generated dependencies.lock and
-fails the build if any resolved version drifts from the reviewed pins in scripts/expected_deps.txt. Adopting
-an upgrade is then a conscious, in-commit bump of the pin rather than an invisible resolution change.
+The five direct registry dependencies use exact versions in their component manifests. Their transitive
+dependencies still have upstream constraints, and the ESP-IDF Component Manager records the complete resolved
+graph in dependencies.lock at build time. That lock is not committed (it's git-ignored and regenerated every
+build), so this gate compares every resolved registry version with the reviewed direct + transitive policy in
+scripts/expected_deps.txt. Adopting an upgrade is an explicit, in-commit policy change.
 
 Only registry components (namespace/name) are gated; the `idf` pseudo-dependency and the lock's own
 format-version field are ignored. A lock we can't parse at all (format change) is a hard error, not a pass.
@@ -17,6 +16,7 @@ tests/test_check_deps.py. No ESP-IDF required to run.
 Usage:
   check_deps.py [--lock dependencies.lock] [--expected scripts/expected_deps.txt] [--board <id>]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -53,7 +53,7 @@ def parse_lock_deps(text: str) -> dict[str, str]:
             continue
         # That dependency's resolved version (its direct 4-indent child).
         if current and indent == 4 and stripped.startswith("version:"):
-            val = stripped[len("version:"):].strip().strip('"').strip("'")
+            val = stripped[len("version:") :].strip().strip('"').strip("'")
             if val and current not in deps:
                 deps[current] = val
     return deps
@@ -69,12 +69,19 @@ def parse_expected(text: str) -> dict[str, str]:
             continue
         parts = line.split()
         if len(parts) != 2:
-            raise ValueError(f"malformed expected-deps line (want '<name> <version>'): {line!r}")
-        expected[parts[0]] = parts[1]
+            raise ValueError(
+                f"malformed expected-deps line (want '<name> <version>'): {line!r}"
+            )
+        name, version = parts
+        if name in expected:
+            raise ValueError(f"duplicate expected dependency: {name!r}")
+        expected[name] = version
     return expected
 
 
-def evaluate(locked: dict[str, str], expected: dict[str, str]) -> tuple[list[tuple[str, str, str]], bool]:
+def evaluate(
+    locked: dict[str, str], expected: dict[str, str]
+) -> tuple[list[tuple[str, str, str]], bool]:
     """Compare resolved lock versions against the expected pins. Returns (rows, ok): rows is a list of
     (name, status, detail) with status in {ok, DRIFT, MISSING, UNEXPECTED}; ok is True iff nothing drifted.
 
@@ -104,17 +111,26 @@ def evaluate(locked: dict[str, str], expected: dict[str, str]) -> tuple[list[tup
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description="LxveOS managed-dependency drift gate")
     ap.add_argument("--lock", default=os.path.join(ROOT, "dependencies.lock"))
-    ap.add_argument("--expected", default=os.path.join(ROOT, "scripts", "expected_deps.txt"))
-    ap.add_argument("--board", default=None, help="label for the report line (matrix board id)")
+    ap.add_argument(
+        "--expected", default=os.path.join(ROOT, "scripts", "expected_deps.txt")
+    )
+    ap.add_argument(
+        "--board", default=None, help="label for the report line (matrix board id)"
+    )
     args = ap.parse_args(argv)
 
     if not os.path.isfile(args.lock):
-        print(f"[deps:ERROR] lock file not found: {args.lock} (was the board built first?)", file=sys.stderr)
+        print(
+            f"[deps:ERROR] lock file not found: {args.lock} (was the board built first?)",
+            file=sys.stderr,
+        )
         return 2
     locked = parse_lock_deps(open(args.lock, encoding="utf-8").read())
     if not locked:
-        print(f"[deps:ERROR] parsed no dependencies from {args.lock} - lock format may have changed",
-              file=sys.stderr)
+        print(
+            f"[deps:ERROR] parsed no dependencies from {args.lock} - lock format may have changed",
+            file=sys.stderr,
+        )
         return 2
     expected = parse_expected(open(args.expected, encoding="utf-8").read())
 
@@ -127,8 +143,10 @@ def main(argv: list[str] | None = None) -> int:
         pins = ", ".join(f"{n}={expected[n]}" for n in sorted(expected))
         print(f"[deps:{tag}] OK - {len(expected)} pins match ({pins})")
         return 0
-    print(f"[deps:{tag}] FAIL - managed dependencies drifted from scripts/expected_deps.txt "
-          f"(bump the pin in-commit to adopt an upgrade)")
+    print(
+        f"[deps:{tag}] FAIL - managed dependencies drifted from scripts/expected_deps.txt "
+        f"(bump the pin in-commit to adopt an upgrade)"
+    )
     return 1
 
 
