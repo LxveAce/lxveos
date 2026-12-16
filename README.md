@@ -1,8 +1,8 @@
 # LxveOS
 
-LxveOS is a LxveLabs project by LxveAce. I build this ESP32 security firmware
-for several boards from one MIT-licensed [ESP-IDF](https://docs.espressif.com/projects/esp-idf/)
-codebase. Each board gets a build with the features its hardware supports.
+LxveOS is MIT-licensed security firmware for ESP32 boards, built by LxveAce at
+LxveLabs. I use one [ESP-IDF](https://docs.espressif.com/projects/esp-idf/)
+codebase and build each board’s firmware with the features its hardware supports.
 
 I learned from Marauder, ESP32-DIV, GhostESP, Bruce and other open ESP32 projects.
 LxveOS complements that work. I reuse code where a permissive license allows it
@@ -13,10 +13,9 @@ and implement ideas from copyleft projects independently. See [`CREDITS.md`](CRE
 > serial control console and the full operation suite (passive Wi-Fi/BLE recon, defensive detectors, wardrive CSV logging,
 > and the labelled, arm-gated offensive ops: evil-portal/karma credential capture, BLE HID injection, sub-GHz OOK
 > replay, nRF24 MouseJack, NFC UID clone), plus a capability registry, the CYD panel-identity probe, an LVGL launcher
-> shell, and ILI9341/ST7789/ST7796 panel drivers. No build has been flashed to a physical
-> board or tested on the bench. Input and storage still need work on the devices,
-> as do display pinouts beyond the CYD. A passing build alone doesn't tell
-> you whether a board works.
+> shell, and ILI9341/ST7789/ST7796 panel drivers. I haven't flashed or bench-tested any
+> of these builds. Input and storage still need work on the boards. I also need
+> to check the display pinouts on boards other than the CYD.
 > **Authorized, lawful security research and education only.** See [`RESPONSIBLE-USE.md`](RESPONSIBLE-USE.md).
 > **No jammer, ever.** LxveOS builds and transmits no RF-jamming / deauth-flood / DoS frames in any tier; Wi-Fi
 > deauth ships only as *detection*. The offensive ops above (including sub-GHz / nRF24 transmit) are retained but
@@ -24,8 +23,8 @@ and implement ideas from copyleft projects independently. See [`CREDITS.md`](CRE
 > [`RESPONSIBLE-USE.md`](RESPONSIBLE-USE.md).
 
 ## Design
-[`cyd_boards.json`](cyd_boards.json) defines board support. See [Core decisions](#core-decisions)
-for how the build uses it.
+Start with [`cyd_boards.json`](cyd_boards.json) to see which features a board
+supports. [Core decisions](#core-decisions) explains how that list turns into a build.
 
 - [`docs/EVENT-PROTOCOL.md`](docs/EVENT-PROTOCOL.md): the on-device serial event/telemetry format
 - [`RESPONSIBLE-USE.md`](RESPONSIBLE-USE.md): authorized-use policy and the no-jammer boundary
@@ -36,8 +35,8 @@ for how the build uses it.
 - The MIT core uses ESP-IDF v6.0.x and CMake. The interface uses `esp_lcd`,
   `esp_lvgl_port` and LVGL 9, with a LovyanGFX wrapper as a fallback. The board
   interface follows Espressif's `esp-bsp` contract.
-- Each board has one entry in `cyd_boards.json`. Add a board there and
-  `scripts/gen_board_configs.py` generates its build inputs under `boards/`.
+- `scripts/gen_board_configs.py` reads one entry per board from `cyd_boards.json`
+  and writes the build inputs to `boards/`.
 - The ILI9341 (1-USB) and ST7789 (2-USB) CYD panels are electrically identical, so
   chip/features/partitions are set at compile time and the panel driver is chosen at boot by probing the panel ID
   register. (Persisting the probed result to NVS so later boots skip the probe is planned; M0 caches the build-time

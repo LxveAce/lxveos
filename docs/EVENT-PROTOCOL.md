@@ -1,10 +1,11 @@
-# LxveOS event protocol: the machine-readable serial stream for Cyber Controller
+# How Cyber Controller reads the LxveOS serial stream
 
-Producer: the firmware (`lxveos`). Consumer: CC's `src/protocols/lxveos.py`.
+The firmware (`lxveos`) writes events to the serial stream. Cyber Controller (CC)
+reads them in `src/protocols/lxveos.py`.
 Status: extends the `status` line (the dashboard poll) to recon/defense/capture/arm output.
 
 ## Framing
-Every machine line reuses the `status`-line framing so CC parses them with one tokenizer:
+CC uses one tokenizer for all events because each line follows the same format as `status`.
 
 ```
 LXVEOS/1 <type> <key>=<value> <key>=<value> ...\n

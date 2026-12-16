@@ -1,13 +1,14 @@
 # Responsible use
 
-LxveOS is for authorized, lawful security research and education only. By building, flashing, or using it you
-agree to use it only on networks, devices, and hardware you own or have explicit written permission to test.
+Use LxveOS only for authorized, lawful security research and education.
+By building, flashing or using LxveOS, you agree to test only networks, devices
+and hardware you own or have explicit written permission to test.
 
 ## First-run gate
 Every build shows an authorized-use acknowledgement on first boot (and on the serial/CLI banner) before any radio
 feature is available. Feature modules stay disabled until it is acknowledged.
 
-## Hard rules (non-negotiable)
+## Rules for every build
 - **No jammer, ever.** LxveOS does not build or transmit broadband RF-jamming / deauth-flood frames in any tier.
   Wi-Fi deauthentication ships only as detection (defensive). RF jamming violates FCC Part 15 / 47 U.S.C. §333
   and equivalents.
