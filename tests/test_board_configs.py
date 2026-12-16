@@ -1,9 +1,7 @@
-"""Host-side (no-ESP-IDF) tests for the board-config pipeline: cyd_boards.json -> gen_board_configs.py.
+"""Check the board manifest shared with Cyber Controller before CI builds images.
 
-The manifest is the SSOT shared with Cyber Controller, and the per-board build inputs are generated from
-it. A manifest typo (unknown flash size, missing partition CSV, target/chip mismatch, incomplete display
-block) would otherwise only surface deep in the ESP-IDF build — or silently produce a wrong image. These
-run in CI before the build matrix as a fast gate, and locally with `python -m pytest`.
+A wrong flash size, missing partition CSV, mismatched chip or incomplete display
+entry can break a build or produce the wrong image. These tests run without ESP-IDF.
 """
 from __future__ import annotations
 
@@ -18,8 +16,6 @@ import gen_board_configs as g  # noqa: E402
 
 BOARDS = json.loads((ROOT / "cyd_boards.json").read_text(encoding="utf-8"))["boards"]
 
-# The M0 Tier-1 fleet the manifest + README + CI matrix commit to. Kept EQUAL to all three by
-# test_m0_tier1_fleet_is_consistent (below) — a board added to one place but not the others fails there.
 M0_TIER1 = {"bare_esp32_headless", "cyd_2432S028_classic", "cyd_3248S035_r",
             "m5stickc_plus2", "m5cardputer_v1", "jc3248w535_s3_qspi"}
 
@@ -36,8 +32,7 @@ def _ci_matrix_boards() -> set[str]:
 
 
 def _readme_tier1_boards() -> set[str]:
-    """Board ids the README's `## M0 Tier-1 boards` section lists (they're the only backtick-quoted tokens
-    in that section). Reads the section verbatim so a README edit that adds/drops a board is caught."""
+    """Only board IDs use backticks in the README's M0 Tier-1 section."""
     text = (ROOT / "README.md").read_text(encoding="utf-8")
     m = re.search(r"^##\s*M0 Tier-1 boards\s*$(.*?)(?=^##\s|\Z)", text, re.DOTALL | re.MULTILINE)
     section = m.group(1) if m else ""
@@ -45,10 +40,7 @@ def _readme_tier1_boards() -> set[str]:
 
 
 def test_m0_tier1_fleet_is_consistent():
-    """The M0 Tier-1 fleet is declared in four places — M0_TIER1 here, the board manifest
-    (cyd_boards.json), the CI build matrix, and the README. They must be EQUAL, not merely overlapping, so
-    a board added to (or dropped from) one place but not the others fails here in seconds rather than
-    drifting silently — the failure names exactly which side is out of sync."""
+    """A missing board can leave a documented target out of CI."""
     manifest = set(BOARDS)
     ci = _ci_matrix_boards()
     readme = _readme_tier1_boards()
@@ -71,7 +63,6 @@ def test_generated_sdkconfig_is_wellformed():
     for bid, b in BOARDS.items():
         text = g.sdkconfig_lines(bid, b)
         assert f'CONFIG_IDF_TARGET="{b.get("build", {}).get("idf_target", b.get("chip"))}"' in text
-        # exactly one flash-size config, exactly one optimization config
         assert sum(text.count(v) for v in g.FLASH.values()) == 1, f"{bid}: not exactly one flash size"
         assert ("CONFIG_COMPILER_OPTIMIZATION_PERF=y" in text) ^ \
                ("CONFIG_COMPILER_OPTIMIZATION_SIZE=y" in text), f"{bid}: optimization line"

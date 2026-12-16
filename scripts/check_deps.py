@@ -1,18 +1,13 @@
 #!/usr/bin/env python3
-"""Managed-dependency drift gate for LxveOS.
+"""Check the versions ESP-IDF resolved against scripts/expected_deps.txt.
 
-The ESP-IDF Component Manager resolves the caret version ranges in each component's idf_component.yml
-(e.g. lvgl "^9") into concrete versions and writes them to dependencies.lock at build time. That lock is
-NOT committed (it's git-ignored and regenerated every build), so without a check a new upstream minor/patch
-can silently enter a security-firmware build. This gate reads the freshly generated dependencies.lock and
-fails the build if any resolved version drifts from the reviewed pins in scripts/expected_deps.txt. Adopting
-an upgrade is then a conscious, in-commit bump of the pin rather than an invisible resolution change.
+The Component Manager resolves ranges such as ^9 on every build. The generated
+dependencies.lock is ignored by Git, so an upstream release can change the build
+without a source change. A version change needs a reviewed pin update.
 
-Only registry components (namespace/name) are gated; the `idf` pseudo-dependency and the lock's own
-format-version field are ignored. A lock we can't parse at all (format change) is a hard error, not a pass.
-
-Pure helpers (parse_lock_deps / parse_expected / evaluate) are unit-tested off a fixture in
-tests/test_check_deps.py. No ESP-IDF required to run.
+Only registry components (namespace/name) count. Ignore the idf entry and the
+lock format version. An unreadable lock fails the check. tests/test_check_deps.py
+covers parsing and comparison with a fixture and needs no ESP-IDF installation.
 
 Usage:
   check_deps.py [--lock dependencies.lock] [--expected scripts/expected_deps.txt] [--board <id>]
@@ -47,11 +42,10 @@ def parse_lock_deps(text: str) -> dict[str, str]:
         if not in_deps:
             continue
         stripped = raw.strip()
-        # A dependency name: a 2-indent key with no inline value ("espressif/esp_lcd_ili9341:").
         if indent == 2 and stripped.endswith(":") and " " not in stripped[:-1]:
             current = stripped[:-1]
             continue
-        # That dependency's resolved version (its direct 4-indent child).
+        # Deeper version fields belong to the source, not the resolved component.
         if current and indent == 4 and stripped.startswith("version:"):
             val = stripped[len("version:"):].strip().strip('"').strip("'")
             if val and current not in deps:

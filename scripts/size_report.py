@@ -1,17 +1,12 @@
 #!/usr/bin/env python3
-"""Flash-headroom report + gate for a built LxveOS board.
+"""Report how much room the app image leaves in its flash partition.
 
-After a board is built, this measures the app image against the app partition slot it has to fit (read from
-the board's partition CSV, resolved via cyd_boards.json) and prints a one-line headroom report. It exits
-non-zero if the app OVERFLOWS its slot — a clear, early signal of the failure that otherwise only bites at
-flash/OTA time — and warns (without failing) when the app crosses a soft budget fraction, so creeping binary
-bloat shows up in the CI log of every build before it hits the wall.
+Look up the board's partition CSV through cyd_boards.json. Print one line per
+build, warn above the soft budget and return a nonzero status on overflow.
+The linker already checks IRAM and DRAM, but it can't check this slot.
 
-IRAM/DRAM overflow is already a hard link error (the build itself fails), so this deliberately focuses on the
-flash/app-slot headroom the linker does not police.
-
-Pure parsing/eval helpers (parse_size / parse_partitions / app_slot_size / evaluate) are unit-tested off any
-build in tests/test_size_report.py. No ESP-IDF required to run.
+tests/test_size_report.py exercises the parsing and size checks without
+ESP-IDF or a firmware build.
 
 Usage:
   size_report.py --board <id> --build-dir build/<id> [--manifest cyd_boards.json]

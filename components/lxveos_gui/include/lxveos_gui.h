@@ -1,7 +1,5 @@
 #pragma once
-// LxveOS on-device GUI — an LVGL launcher over the board's esp_lcd panel. The panel is already resolved
-// and initialised by lxveos_board (bsp_display_start); this layer adds the LVGL port + the operator UI.
-// Non-functional without a real panel: on headless boards, or before the panel is up, it is a no-op.
+// lxveos_board initializes esp_lcd before the launcher attaches LVGL.
 #include "esp_err.h"
 
 #ifdef __cplusplus

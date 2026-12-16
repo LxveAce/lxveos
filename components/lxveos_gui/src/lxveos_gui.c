@@ -1,13 +1,9 @@
-// LxveOS on-device GUI — LVGL launcher. Brings the LVGL port up on the board's esp_lcd panel (resolved +
-// initialised by lxveos_board) and draws the launcher: a branded header (title + board/op tally) and a
-// tappable capability list built straight from the op catalog, grouped by category with per-op status and
-// policy tags. Tapping an op opens a detail card (compose_detail) with a close button — the interactive
-// launcher. Tap-to-RUN (op dispatch) is the next increment and is HW-gated: nothing is authored on-air here.
+// The launcher shows the board, operation count and a list grouped by
+// category with status and policy labels. Taps open a detail card only.
+// Running operations here still needs hardware tests. Nothing transmits.
 //
-// No-op on headless boards (null panel handle). UNVERIFIED on hardware; extra tunes the draw-buffer size,
-// byte order (swap_bytes), rotation, and the list/detail layout + touch calibration on real glass. The widget
-// surface stays conservative (core lv_obj containers + lv_label only — no optional lv_list/lv_button) so it
-// holds green under our strict -Werror -Wextra toolchain and doesn't depend on non-default LVGL widget flags.
+// Headless boards skip the launcher. Buffer size, byte order, rotation,
+// layout and touch calibration still need testing on physical panels.
 #include "lxveos_gui.h"
 
 #include "bsp/display.h"
@@ -103,7 +99,7 @@ static void op_row_cb(lv_event_t *e)
     lv_obj_set_style_text_color(text, lv_color_hex(0xCFCFCF), 0);
     lv_obj_align(text, LV_ALIGN_TOP_LEFT, 0, 2);
 
-    // "close" control — a clickable lv_obj (core widget), so we don't depend on the optional lv_button build flag.
+    // lv_button is optional in LVGL builds.
     lv_obj_t *close = lv_obj_create(s_detail);
     lv_obj_set_size(close, 70, 32);
     lv_obj_align(close, LV_ALIGN_BOTTOM_RIGHT, 0, 0);
@@ -154,9 +150,8 @@ esp_err_t lxveos_gui_start(void)
         return ESP_FAIL;
     }
 
-    // Register the touch panel (if the board brought one up in bsp_input_start) as an LVGL pointer indev, so
-    // the launcher is tappable/scrollable. Non-fatal: a display-only board (or a failed indev) still shows the
-    // read-only launcher. Coordinate calibration is a HW-tune, done on real glass.
+    // A missing or failed touch device still leaves a readable display.
+    // Calibrate coordinates on the physical panel.
     esp_lcd_touch_handle_t touch = (esp_lcd_touch_handle_t)bsp_touch_handle();
     if (touch != NULL) {
         const lvgl_port_touch_cfg_t touch_cfg = {
@@ -201,11 +196,9 @@ esp_err_t lxveos_gui_start(void)
     lv_obj_align(s_arm_lbl, LV_ALIGN_TOP_MID, 0, 5);
     arm_banner_apply(arm);   // initial text + colour from the one host-tested mapping
 
-    // Tappable capability list (grouped by category) fills the area below the header. Built from CORE widgets
-    // only — a scrollable lv_obj with flex-column layout, one clickable lv_obj row per op (+ an lv_label child)
-    // — so it never leans on the optional lv_list / lv_button build flags (LV_USE_LIST / LV_USE_BUTTON), which
-    // this project doesn't force on. Tapping a row opens that op's detail card (op_row_cb). The classic CYD has
-    // no PSRAM, so this ~35-row list is the RAM-heaviest surface: a HW-tune point (row count / LVGL heap).
+    // LV_USE_LIST and LV_USE_BUTTON may be off. Use lv_obj and lv_label
+    // for the scrollable rows. Check heap use on the classic CYD, which
+    // has no PSRAM. These roughly 35 rows use the most memory in the UI.
     lv_obj_t *list = lv_obj_create(scr);
     lv_obj_set_size(list, caps.width, caps.height - 30);
     lv_obj_align(list, LV_ALIGN_BOTTOM_MID, 0, 0);

@@ -1,22 +1,22 @@
 # LxveOS
 
-**One multi-board ESP32 security firmware. By LxveLabs, built by LxveAce.**
+LxveOS is a LxveLabs project by LxveAce. I build this ESP32 security firmware
+for several boards from one MIT-licensed [ESP-IDF](https://docs.espressif.com/projects/esp-idf/)
+codebase. Each board gets a build with the features its hardware supports.
 
-LxveOS is one MIT-licensed [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) codebase that runs on many
-boards. Each board gets its own variant tuned to what that board does well, and features turn on only where the
-hardware supports them. It builds on the open ESP32 security firmware that came before it (Marauder, ESP32-DIV,
-GhostESP, Bruce, and others), with credit and without competing with them: permissively-licensed code is reused
-directly, and copyleft work is learned from clean-room (ideas, not code). See [`CREDITS.md`](CREDITS.md).
+I learned from Marauder, ESP32-DIV, GhostESP, Bruce and other open ESP32 projects.
+LxveOS complements that work. I reuse code where a permissive license allows it
+and implement ideas from copyleft projects independently. See [`CREDITS.md`](CREDITS.md).
 
-> ⚠️ **Status: M0.** Builds clean in CI, not yet hardware-validated. All six M0 Tier-1 boards compile against ESP-IDF
-> v6.0.2 in CI (a fast host-side manifest gate, then the full 6-board build matrix). What exists in code today: the
+> **M0 status.** All six Tier-1 boards compile in CI with ESP-IDF v6.0.2.
+> The source includes the
 > serial control console and the full operation suite (passive Wi-Fi/BLE recon, defensive detectors, wardrive CSV logging,
 > and the labelled, arm-gated offensive ops: evil-portal/karma credential capture, BLE HID injection, sub-GHz OOK
 > replay, nRF24 MouseJack, NFC UID clone), plus a capability registry, the CYD panel-identity probe, an LVGL launcher
-> shell, and ILI9341/ST7789/ST7796 panel drivers. What is not done: none of it has been flashed to or bench-validated on a
-> physical device yet, and on-device input/storage bring-up (and per-board display pinouts beyond the CYD) is still
-> pending. Read "exists in code / CI-built" as different from "validated on silicon": nothing here claims to work on a
-> device until it's bench-validated.
+> shell, and ILI9341/ST7789/ST7796 panel drivers. No build has been flashed to a physical
+> board or tested on the bench. Input and storage still need work on the devices,
+> as do display pinouts beyond the CYD. A passing build alone doesn't tell
+> you whether a board works.
 > **Authorized, lawful security research and education only.** See [`RESPONSIBLE-USE.md`](RESPONSIBLE-USE.md).
 > **No jammer, ever.** LxveOS builds and transmits no RF-jamming / deauth-flood / DoS frames in any tier; Wi-Fi
 > deauth ships only as *detection*. The offensive ops above (including sub-GHz / nRF24 transmit) are retained but
@@ -24,27 +24,32 @@ directly, and copyleft work is learned from clean-room (ideas, not code). See [`
 > [`RESPONSIBLE-USE.md`](RESPONSIBLE-USE.md).
 
 ## Design
-The implementation is here, and [`cyd_boards.json`](cyd_boards.json) is the single source of truth for board
-support (see [Core decisions](#core-decisions) below). The rest of the map, all in-tree:
+[`cyd_boards.json`](cyd_boards.json) defines board support. See [Core decisions](#core-decisions)
+for how the build uses it.
+
 - [`docs/EVENT-PROTOCOL.md`](docs/EVENT-PROTOCOL.md): the on-device serial event/telemetry format
 - [`RESPONSIBLE-USE.md`](RESPONSIBLE-USE.md): authorized-use policy and the no-jammer boundary
 - [`CREDITS.md`](CREDITS.md) · [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md): upstream projects and their licenses
 - `components/lxveos_*`: the board HAL, capability catalog, arm gate, and GUI, one component each
 
 ## Core decisions
-- Built on ESP-IDF v6.0.x with CMake; the core is MIT-licensed. The UI stack is `esp_lcd` + `esp_lvgl_port` + LVGL 9
-  (LovyanGFX as a wrapped fallback backend), and the board interface follows the Espressif `esp-bsp` contract.
-- One codebase, board support as data: each board is a row in `cyd_boards.json`, and `scripts/gen_board_configs.py`
-  turns it into the per-board build inputs under `boards/`. Adding a board is one JSON edit.
-- The flagship case: the ILI9341 (1-USB) vs ST7789 (2-USB) CYD panels are electrically identical, so
+- The MIT core uses ESP-IDF v6.0.x and CMake. The interface uses `esp_lcd`,
+  `esp_lvgl_port` and LVGL 9, with a LovyanGFX wrapper as a fallback. The board
+  interface follows Espressif's `esp-bsp` contract.
+- Each board has one entry in `cyd_boards.json`. Add a board there and
+  `scripts/gen_board_configs.py` generates its build inputs under `boards/`.
+- The ILI9341 (1-USB) and ST7789 (2-USB) CYD panels are electrically identical, so
   chip/features/partitions are set at compile time and the panel driver is chosen at boot by probing the panel ID
   register. (Persisting the probed result to NVS so later boots skip the probe is planned; M0 caches the build-time
   default.)
 
 ## M0 Tier-1 boards
 `cyd_2432S028_classic` (runtime ILI9341/ST7789 probe) · `cyd_3248S035_r` (CYD 3.5″ / ST7796 panel) ·
-`bare_esp32_headless` · `m5stickc_plus2` · `m5cardputer_v1` · `jc3248w535_s3_qspi`. Spans classic+S3 /
-none / 2MB / 8MB PSRAM / SPI+QSPI / resistive+capacitive + matrix-keyboard + buttons + headless.
+`bare_esp32_headless` · `m5stickc_plus2` · `m5cardputer_v1` · `jc3248w535_s3_qspi`.
+
+The six boards cover classic ESP32 and S3 chips with 0, 2 or 8 MB of PSRAM.
+They include SPI and QSPI displays, resistive and capacitive touchscreens,
+a matrix keyboard, buttons and a headless board.
 
 ## Serial control surface (M0)
 Every board, headless or not, boots into a serial console (`esp_console` REPL) over its default UART / USB-Serial-JTAG.
@@ -134,17 +139,22 @@ idf.py -B build/$B -D SDKCONFIG=build/$B/sdkconfig \
   -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/$B/sdkconfig.defaults" build
 idf.py -B build/$B flash monitor
 ```
-You can validate the manifest + generated configs without ESP-IDF (pure Python):
+You can check the manifest and test the generated configurations with Python alone.
 ```sh
 python scripts/gen_board_configs.py --check   # manifest valid (CI gate; writes nothing)
 python -m pytest tests/                        # board-config pipeline unit tests
 ```
-CI (`.github/workflows/build-matrix.yml`) runs that fast host-side `validate` gate first, then builds all six
-M0 boards with ESP-IDF v6.0.2. Each board build is additionally gated by `scripts/check_deps.py` (managed-
-dependency pins in `scripts/expected_deps.txt` vs the freshly resolved lock, failing on drift) and
-`scripts/size_report.py` (app image vs its partition slot, failing on overflow and warning over a soft budget);
-IRAM/DRAM overflow already fails the build at link time. It's currently green. The one build-side gate still TODO is
-on-device (`pytest-embedded` / Unity) tests, once hardware bring-up lands.
+The `validate` job in `.github/workflows/build-matrix.yml` checks the manifest and
+runs host tests before CI builds all six M0 boards with ESP-IDF v6.0.2.
+Each build runs two more checks.
+
+- `scripts/check_deps.py` fails if the resolved dependencies differ from the
+  versions in `scripts/expected_deps.txt`.
+- `scripts/size_report.py` warns when the app exceeds its size budget and fails
+  if the image won't fit its partition. The linker catches IRAM and DRAM overflow.
+
+These checks have passed in CI. Tests on the boards themselves with
+`pytest-embedded` and Unity still depend on hardware bring-up.
 
 ## License
 MIT © 2026 LxveAce / LxveLabs. Third-party components retain their own licenses; see `THIRD-PARTY-LICENSES.md`.

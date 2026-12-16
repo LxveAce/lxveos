@@ -1,7 +1,7 @@
 #pragma once
-// LxveOS board DISPLAY contract — an esp-bsp-compatible subset. Every board (upstream esp-bsp,
-// first-party CYD/Cardputer BSP, or the future LxveNode) is interchangeable behind this one header.
-// Backend (esp_lcd / LovyanGFX / e-paper) is chosen from the generated board_info.h at build time.
+// This esp-bsp subset covers upstream boards, CYD and Cardputer, with
+// LxveNode planned. The generated board_info.h selects esp_lcd, LovyanGFX
+// or e-paper at build time.
 #include "esp_err.h"
 #include <stdbool.h>
 #include <stdint.h>

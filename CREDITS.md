@@ -1,8 +1,9 @@
 # Credits
 
-LxveOS builds on the work of the ESP32 security firmware community. It complements these projects.
-Ideas and concepts aren’t copyrightable. We reuse code directly only when its license is permissive.
-For each project and its license, see [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md).
+Thanks to the ESP32 firmware authors below. I built LxveOS to complement their
+projects. I reuse code directly only under permissive licenses. Ideas and
+concepts aren't copyrightable. See [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md)
+for the projects and their licenses.
 
 ## Direct code reuse (MIT, vendored with notice)
 - **ESP32 Marauder**, Just Call Me Koko (MIT), *Copyright (c) 2020 Just Call Me Koko*: Wi-Fi scan/monitor,
@@ -15,15 +16,18 @@ For each project and its license, see [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LI
 - **risinek/esp32-wifi-penetration-tool** (MIT): ESP-IDF PMKID / EAPOL-handshake capture approach (LxveOS emits
   hashcat-22000 `WPA*01`/`WPA*02` lines directly; PCAP/HCCAPX export is not shipped).
 - **Evil-M5Project** (MIT): master/slave swarm coordination + detectors.
-- **WiFi Nugget**, Alex Lynd / HakCat (MIT): HAL + onboarding UX ideas.
+- Thanks to Alex Lynd / HakCat for **WiFi Nugget** (MIT). It informed the hardware abstraction layer and the first-run experience.
 
 ## Ideas only, clean-room (copyleft, no code copied into this MIT core)
-- **GhostESP** (GPL-3.0), **Bruce** (AGPL-3.0), **M5Stick-NEMO** (GPL), **minigotchi** (GPL): UX, detectors,
-  scripting, and pet-mode concepts reimplemented independently. **Spacehuhn deauther** (CC BY-NC): ethos only.
+- **GhostESP** (GPL-3.0), **Bruce** (AGPL-3.0), **M5Stick-NEMO** (GPL) and
+  **minigotchi** (GPL) inspired the interface, detectors, scripting and pet mode.
+  I implemented those ideas independently.
+- **Spacehuhn deauther** (CC BY-NC) influenced the project's outlook only.
 
 ## Stance
-- No endorsement or trademarks: "Marauder", "GhostESP", "Bruce", "NEMO" etc. are used only for factual
-  compatibility identification, never as the LxveOS product name; no affiliation implied.
+- I use names like "Marauder", "GhostESP", "Bruce" and "NEMO" only to identify
+  compatibility. LxveOS doesn't use those trademarks as its product name.
+  No affiliation or endorsement is implied.
 - Clean-room clears copyright, not patents (e.g. MIFARE Crypto1, FIDO2), documented where relevant.
 - **No jammer, ever.** LxveOS authors no RF-jamming / deauth-flood / DoS transmit frames; Wi-Fi deauth ships as
   detection only. The labelled offensive ops (evil-portal, BLE HID, sub-GHz replay, nRF24 MouseJack, NFC clone) are

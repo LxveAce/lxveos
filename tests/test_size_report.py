@@ -1,5 +1,4 @@
-"""Host-side tests for scripts/size_report.py — the flash-headroom report + overflow gate. Exercises the
-pure helpers (no ESP-IDF, no real build) plus the app-image resolution against a synthetic build dir."""
+"""Use a synthetic build directory to test image lookup and partition limits without ESP-IDF."""
 from __future__ import annotations
 
 import sys

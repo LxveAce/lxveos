@@ -1,18 +1,15 @@
 #!/usr/bin/env python3
-"""Generate LxveOS per-board build inputs from the cyd_boards.json SSOT.
+"""Generate per-board build inputs from cyd_boards.json, shared with Cyber Controller.
 
-Emits, for every board in the manifest:
-  boards/<id>/sdkconfig.defaults   IDF_TARGET, flash/PSRAM/partition/optimize, LXVEOS_HAS_* feature gates
-  boards/<id>/board_info.h         runtime constants the BSP needs (driver, w/h, runtime_probe, ui_profile)
+After adding a board to the manifest, regenerate boards/<id>/sdkconfig.defaults
+for the target, memory, partitions, optimization and feature flags. The matching
+board_info.h supplies the driver, dimensions, runtime probe and UI profile.
+The generator runs without ESP-IDF.
 
-Adding a board = one JSON edit + re-run. The manifest stays the single source shared with Cyber Controller.
-No ESP-IDF required to run this (pure Python).
-
-Boards are built with explicit idf.py flags (a private -B build dir + that board's SDKCONFIG + the chained
-SDKCONFIG_DEFAULTS + an exported LXVEOS_BOARD) — NOT CMakePresets. idf.py auto-applies the FIRST preset in
-any CMakePresets.json it finds (building every board against the first board's config) and never expands
-${sourceDir} in a named preset's binaryDir, so presets and idf.py are mutually incompatible for a multi-board
-tree. The explicit-flags form is the supported ESP-IDF multi-config path; see README / build-matrix.yml.
+Each board needs its own -B directory and SDKCONFIG, chained SDKCONFIG_DEFAULTS
+and an exported LXVEOS_BOARD. idf.py applies the first preset it finds to every
+board and leaves ${sourceDir} unexpanded in a named preset's binaryDir. See the
+README and build-matrix.yml for the explicit flags used here.
 
 Usage:
   gen_board_configs.py           validate the manifest, then (re)generate boards/*
@@ -40,13 +37,10 @@ KNOWN_TARGETS = ("esp32", "esp32s2", "esp32s3", "esp32c2", "esp32c3", "esp32c5",
 # Feature-map values allowed by the manifest's honesty rule: compiled-in (True), absent (False),
 # or runtime-unlockable hardware add-on ("addon").
 FEATURE_VALUES = (True, False, "addon")
-# Fixed (non-runtime-probe) panel drivers each get a compile-time selector (LXVEOS_DISP_DRIVER_IS_<DRIVER>)
-# so the BSP's create_panel() can #if on the concrete driver — a driver STRING can't be preprocessed. The
-# classic CYD is a runtime probe (ILI9341 vs ST7789) and needs no selector. Add a driver here AND a
-# create_panel branch when a new fixed panel gains real GPIOs. Two separate gates cover this: validate_manifest
-# + the board-config test enforce driver->selector (a manifest driver missing from this list fails CI), while
-# create_panel()'s #else fires a compile-time #error if a HAS_PINS board's selector has no matching branch.
-# Each name must already be a valid C identifier tail (letters/digits only).
+# The C preprocessor can't compare driver strings. Fixed panels need a numeric
+# selector and a matching create_panel() branch. Names must contain only letters
+# and digits. The classic CYD probes for ILI9341 or ST7789 at runtime.
+# Validation catches missing selectors. A missing branch fails a HAS_PINS build.
 FIXED_DISPLAY_DRIVERS = ("ST7796", "ST7789V2", "AXS15231B")
 
 
@@ -69,7 +63,6 @@ def validate_manifest(boards, root=ROOT):
         if not isinstance(build, dict):
             errs.append(f"{p} 'build' must be an object")
             build = {}
-        # chip / target
         chip = b.get("chip")
         target = build.get("idf_target", chip)
         if not chip:
@@ -78,21 +71,17 @@ def validate_manifest(boards, root=ROOT):
             errs.append(f"{p} idf_target '{target}' not in {KNOWN_TARGETS}")
         if chip and target and chip != target:
             errs.append(f"{p} chip '{chip}' != build.idf_target '{target}' (must match)")
-        # flash size — must map to a CONFIG or the generator silently omits it (image built at the wrong size)
+        # An unmapped flash size would silently build an image for the wrong capacity.
         fs = b.get("flash_size")
         if fs not in FLASH:
             errs.append(f"{p} flash_size '{fs}' not in {tuple(FLASH)} (would be silently dropped)")
-        # partition CSV must exist on disk
         csv = build.get("partition_csv")
         if csv and not os.path.isfile(os.path.join(root, csv)):
             errs.append(f"{p} partition_csv '{csv}' does not exist")
-        # PSRAM must not disagree between the top-level flag and build.psram
         if "psram" in b and "psram" in build and bool(b["psram"]) != bool(build["psram"]):
             errs.append(f"{p} psram mismatch: top-level {b['psram']} != build.psram {build['psram']}")
-        # ui_profile
         if not b.get("ui_profile"):
             errs.append(f"{p} missing 'ui_profile'")
-        # features shape
         feats = b.get("features", {})
         if not isinstance(feats, dict):
             errs.append(f"{p} 'features' must be an object")
@@ -100,7 +89,6 @@ def validate_manifest(boards, root=ROOT):
             for k, v in feats.items():
                 if v not in FEATURE_VALUES:
                     errs.append(f"{p} feature '{k}'={v!r} must be one of true/false/\"addon\"")
-        # display block completeness (only when a panel is present)
         d = b.get("display", {})
         if isinstance(d, dict) and d.get("present"):
             for key, ok in (("driver", bool(d.get("driver"))),
@@ -259,10 +247,9 @@ def board_info_h(bid, b):
     tit, tpins = _touch_with_pins(inputs)
     lines.append(f'#define LXVEOS_TOUCH_HAS_PINS    {1 if tpins is not None else 0}')
     if tit is not None and tpins is not None:
-        # Does touch share the display's SPI bus? On the classic CYD touch is on its OWN pins (a separate
-        # host), but the 3.5" CYD (ESP32-3248S035R) wires the XPT2046 onto the DISPLAY bus (same sclk/mosi/miso,
-        # only cs/irq are its own). When shared, the BSP must attach touch to the already-initialised display
-        # host, NOT init a second bus (double-init panic). Compare the three bus pins to the display's.
+        # A second initialization of the same SPI bus panics. The 3.5" CYD
+        # shares SCLK, MOSI and MISO with the display, but has separate CS
+        # and IRQ pins. The classic CYD uses a separate host for touch.
         dpins = d.get("pins") if isinstance(d.get("pins"), dict) else {}
         shares_bus = (isinstance(dpins.get("sclk"), int)
                       and all(tpins.get(k) == dpins.get(k) for k in ("sclk", "mosi", "miso")))

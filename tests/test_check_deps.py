@@ -1,6 +1,4 @@
-"""Host-side tests for scripts/check_deps.py — the managed-dependency drift gate. Exercises the pure
-parsing/compare helpers against a realistic dependencies.lock fixture (no ESP-IDF, no real build) and
-confirms the committed scripts/expected_deps.txt is self-consistent."""
+"""Check dependency resolution against a sample lock and the committed pins without ESP-IDF."""
 from __future__ import annotations
 
 import sys

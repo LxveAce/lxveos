@@ -1,6 +1,5 @@
 #pragma once
-// Pure, host-testable panel helpers for the board layer (no ESP-IDF deps) — split out of lxveos_board.c so
-// the runtime driver-identity decision can be unit-tested off-target (tests/host_c/test_board_panel.c).
+// Keep panel detection independent of ESP-IDF so test_board_panel.c can run on the host.
 #include <stdint.h>
 
 #ifdef __cplusplus

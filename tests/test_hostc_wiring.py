@@ -1,11 +1,7 @@
-"""Host-C test-wiring guard: every tests/host_c/test_*.c must be compiled by tests/host_c/run.sh, and every
-source path run.sh references must exist on disk.
+"""The host C runner lists its sources by hand. A missing test can leave CI green.
 
-The host-C suite is a hand-maintained shell script (run.sh) with one compile+run block per pure core. A new
-pure core is easy to add a test_*.c for and then forget to wire into run.sh -- in which case the test silently
-never runs and CI's `validate` job stays green on a test nobody executes. This guard fails when a test file
-isn't referenced (so a forgotten core is caught), and when run.sh points at a source/test path that no longer
-exists (a typo/rename that would break the build). Pure Python: `python -m pytest tests/`, no toolchain.
+Check that run.sh names every test_*.c and that its source paths still exist.
+These checks need Python only.
 """
 from __future__ import annotations
 

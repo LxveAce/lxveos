@@ -43,12 +43,9 @@ const char *lxveos_ui_profile(void) { return LXVEOS_UI_PROFILE; }
 
 static char s_panel[24];  // panel driver resolved for this boot; stable for the process
 
-// Resolve the concrete panel driver for this boot. Fixed-panel boards use the generated LXVEOS_DISP_DRIVER.
-// On the CYD (LXVEOS_DISP_RUNTIME_PROBE) the ILI9341 (1-USB) and ST7789 (2-USB) panels are pin-compatible,
-// so identity is resolved once by the RDID4 (0xD3) probe in create_panel() and cached to NVS; later boots
-// read the cache here and skip the probe. This function never caches the ambiguous "ILI9341|ST7789" build
-// placeholder — create_panel() is the SOLE writer of the resolved cache, so a first boot leaves s_panel as
-// a provisional placeholder that create_panel() overwrites with the real driver at display bring-up.
+// Fixed boards use LXVEOS_DISP_DRIVER. The classic CYD's ILI9341 (1 USB)
+// and ST7789 (2 USB) share a pinout. On first boot, create_panel() checks
+// RDID4 and caches the driver in NVS so later boots can skip the probe.
 static void resolve_panel(void)
 {
 #if LXVEOS_DISP_RUNTIME_PROBE
@@ -63,9 +60,8 @@ static void resolve_panel(void)
             return;
         }
     }
-    // No cache yet (first boot on this unit, or NVS unavailable): seed the "A|B" build placeholder as a
-    // provisional value. create_panel() runs the real probe and rewrites s_panel + the cache; we do NOT
-    // persist the placeholder (doing so would pin the ambiguous string forever and defeat the probe).
+    // Keep the placeholder in memory. Saving it to NVS would prevent
+    // create_panel() from probing for the actual driver.
     snprintf(s_panel, sizeof(s_panel), "%s", LXVEOS_DISP_DRIVER);
     ESP_LOGI(TAG, "panel: %s (provisional; probe resolves at display bring-up)", s_panel);
 #else
@@ -189,9 +185,7 @@ static esp_err_t bring_up_panel_io(void)
 }
 
 #if LXVEOS_DISP_RUNTIME_PROBE
-// Persist the runtime-resolved panel driver so the next boot's resolve_panel() reads it back and skips the
-// 0xD3 probe. Best-effort: a cache-write failure just means the next boot re-probes (same result), so it's
-// never fatal to display bring-up.
+// A failed cache write only costs another 0xD3 probe at the next boot.
 static void cache_resolved_panel(const char *name)
 {
     nvs_handle_t h;
