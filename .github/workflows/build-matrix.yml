@@ -1,19 +1,11 @@
 name: build-matrix
-# Regenerates board inputs from cyd_boards.json and builds every board with ESP-IDF v6.0.2. A fast
-# host-side `validate` job (no ESP-IDF) gates the matrix: it validates the manifest and runs the
-# board-config unit tests, so a manifest typo fails in seconds instead of after six parallel toolchain
-# builds. Each board's build produces a single-file flashable image (merge-bin) uploaded as an artifact,
-# so any machine can flash a device without an ESP-IDF toolchain. The validate job also runs a host-C unit
-# test of the arm-gate safety state machine (no ESP-IDF needed). Each built board is then run through
-# scripts/check_deps.py (managed deps in the freshly resolved dependencies.lock vs the reviewed pins in
-# scripts/expected_deps.txt — fails on drift) and scripts/size_report.py (app image vs its partition slot —
-# fails on overflow, warns over the soft budget). + on-device (Unity/pytest-embedded) tests once bring-up lands.
+# Host checks catch manifest mistakes before the six ESP-IDF builds start.
+# Device tests are still pending.
 on:
   push:
   pull_request:
 
-# The flashable-image publish steps below create/upload to a GitHub release, which needs write access
-# for the run's GITHUB_TOKEN. Read-only everywhere else; the steps are additionally gated to push-to-main.
+# Only the release steps on a main push need write access.
 permissions:
   contents: write
 
@@ -33,11 +25,7 @@ jobs:
           python3 -m pytest tests/ -q
       - name: Host C tests (arm-gate safety state machine)
         run: sh tests/host_c/run.sh
-      # Ensure the single rolling "ci-latest" prerelease exists BEFORE the matrix builds upload to it, so
-      # the parallel build jobs never race to create it (they only ever `upload --clobber` to an existing
-      # release). Release-asset storage is SEPARATE from the Actions-artifact quota, so this channel keeps
-      # working when the artifact upload (below) is quota-blocked. This is a PRIVATE-repo build channel for
-      # on-hardware bring-up, NOT a product release. push-to-main only (a fork PR's token is read-only).
+      # Create the shared prerelease once before the board jobs run in parallel.
       - name: Ensure rolling ci-latest prerelease exists
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
@@ -70,13 +58,8 @@ jobs:
         with:
           esp_idf_version: v6.0.2
           target: ${{ matrix.target }}
-          # Build with explicit idf.py flags (the supported ESP-IDF multi-config form): a private -B build
-          # dir, that board's own SDKCONFIG, and the chained SDKCONFIG_DEFAULTS (common -> chip-family ->
-          # generated board file, which sets CONFIG_IDF_TARGET). LXVEOS_BOARD is EXPORTED, not -D'd: ESP-IDF's
-          # requirements pass re-runs component CMakeLists in a cacheless `cmake -P` process where a -D var is
-          # invisible but the environment is inherited. No CMakePresets.json in the tree: idf.py auto-applies
-          # its FIRST preset (building every board against the first board's config) and never expands
-          # ${sourceDir} in a named preset's binaryDir — presets and idf.py can't coexist for a multi-board tree.
+          # idf.py picks the first preset for every board and leaves the source
+          # placeholder unexpanded. Each board needs separate build settings.
           command: >-
             export LXVEOS_BOARD=${{ matrix.board }} &&
             idf.py -B build/${{ matrix.board }}
@@ -86,22 +69,14 @@ jobs:
             idf.py -B build/${{ matrix.board }}
             -D SDKCONFIG=build/${{ matrix.board }}/sdkconfig
             merge-bin -o ${{ matrix.board }}-merged.bin
-      # Supply-chain drift gate: the build just resolved the managed deps into dependencies.lock (git-ignored,
-      # regenerated every build). Fail the board if any resolved version drifts from the reviewed pins in
-      # scripts/expected_deps.txt, so a new upstream minor/patch can't enter a security-firmware build
-      # unreviewed. Adopting an upgrade is a conscious in-commit bump of the pin.
+      # The resolver regenerates its lock on every build. Review changes to the pins.
       - name: Managed-dependency pin check ${{ matrix.board }}
         run: python3 scripts/check_deps.py --lock dependencies.lock --board ${{ matrix.board }}
-      # Flash-headroom gate: report the app image vs its partition slot and FAIL the board if it overflows
-      # (a clearer, earlier signal than the flash-time failure). Warns above the soft budget without failing.
+      # The linker checks RAM but can't tell if the image fits its flash slot.
       - name: Flash-headroom report ${{ matrix.board }}
         run: python3 scripts/size_report.py --board ${{ matrix.board }} --build-dir build/${{ matrix.board }}
-      # Publish a single-file flashable image per board so a device can be flashed without an ESP-IDF
-      # toolchain: `esptool --port <COM> write_flash 0x0 <board>-merged.bin`. flasher_args.json is kept
-      # for the per-offset alternative. This is what makes on-hardware bring-up possible from any machine.
-      # Best-effort: a green build (the actual validation) must not be marked red just because GitHub's
-      # account-wide artifact STORAGE quota is full — the merged .bin is still produced in the runner.
-      # continue-on-error keeps the build green; short retention keeps the footprint small.
+      # Keep both the merged image and the per-offset metadata. An exhausted
+      # artifact quota shouldn't invalidate a successful build.
       - name: Upload ${{ matrix.board }} firmware
         uses: actions/upload-artifact@v4
         continue-on-error: true
@@ -112,11 +87,9 @@ jobs:
             build/${{ matrix.board }}/flasher_args.json
           if-no-files-found: error
           retention-days: 5
-      # Durable publish channel: push the uniquely-named per-board merged.bin to the rolling ci-latest
-      # prerelease (created by `validate`). Release-asset storage is NOT the Actions-artifact quota, so
-      # this keeps delivering a flashable image when the artifact upload above is quota-blocked. --clobber
-      # replaces the prior board asset on a re-run; each board's filename is distinct so jobs don't collide.
-      # push-to-main only. Best-effort (a red publish must not fail an otherwise-green build).
+      # Release assets use separate storage from workflow artifacts. Each board
+      # has its own filename. A rerun replaces that asset. Publishing can fail
+      # even when the board builds successfully.
       - name: Publish ${{ matrix.board }} merged.bin to ci-latest prerelease
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         continue-on-error: true

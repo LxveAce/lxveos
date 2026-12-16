@@ -25,8 +25,7 @@
 
 static const char *TAG = "lxveos_gui";
 
-// The op-detail card currently open (NULL when none). One at a time: tapping another op replaces it. All
-// access is from LVGL event callbacks, which run single-threaded under the LVGL port lock.
+// LVGL serializes access to the single open card under the port lock.
 static lv_obj_t *s_detail;
 
 // The ARM/SAFE transmit-posture banner + the arm state it currently shows. A repeating lv_timer re-reads the
@@ -62,7 +61,6 @@ static void arm_banner_timer_cb(lv_timer_t *t)
     }
 }
 
-// Close (delete) the open detail card. Wired to its "close" button.
 static void detail_close_cb(lv_event_t *e)
 {
     (void)e;
@@ -72,9 +70,7 @@ static void detail_close_cb(lv_event_t *e)
     }
 }
 
-// Tap handler for a capability-list row: open (or replace) the detail card for that op. The op's catalog
-// index rides in the event user-data. This shows read-only detail text (compose_detail) — it does NOT run
-// the op; tap-to-dispatch is a later HW-gated increment, so nothing is transmitted here.
+// The row carries a catalog index. Opening its detail card never runs the operation.
 static void op_row_cb(lv_event_t *e)
 {
     size_t idx = (size_t)(uintptr_t)lv_event_get_user_data(e);
@@ -168,12 +164,11 @@ esp_err_t lxveos_gui_start(void)
     size_t ready = 0, planned = 0, attachable = 0, unavail = 0;
     lxveos_ops_tally(&ready, &planned, &attachable, &unavail);
     char hdr[48];
-    // Header stays 3 numbers for width; attachable folds into the trailing "not-ready" count.
+    // Only three counts fit in the header. Attachable entries count as not ready.
     snprintf(hdr, sizeof(hdr), "%s  ops %u/%u/%u", lxveos_ui_profile(),
              (unsigned)ready, (unsigned)planned, (unsigned)(attachable + unavail));
     lxveos_arm_state_t arm = lxveos_arm_state();
 
-    // All LVGL object calls run under the port lock.
     lvgl_port_lock(0);
     lv_obj_t *scr = lv_display_get_screen_active(disp);
     lv_obj_set_style_bg_color(scr, lv_color_hex(0x0A0A0A), 0);   // near-black brand backdrop

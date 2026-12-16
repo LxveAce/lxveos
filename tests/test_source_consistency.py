@@ -1,17 +1,7 @@
-"""Host-side (no-ESP-IDF) source-consistency guards for LxveOS.
+"""Check the source, safety contracts and published command names together.
 
-These are cheap regex/text checks over the C sources that catch the classes of drift a firmware heading
-toward publishment must not ship:
-
-  * an offensive-TX op whose driver forgets the two-factor `arm` gate (a real safety-contract bug found in
-    the nfc_clone path — this test would have caught it),
-  * a registered CLI command that is missing from the README command table (the docs silently falling behind
-    the REPL), and
-  * a shipped, CLI-reachable operation still flagged `implemented=false` in the op catalog (so `features` /
-    the CC `status` bridge under-report what the unit can do).
-
-They run with plain `python -m pytest tests/` (no toolchain) alongside the board-config pipeline tests.
-"""
+These tests read files on the host without an ESP-IDF toolchain. They catch
+missing checks, undocumented commands and inconsistent catalog flags."""
 from __future__ import annotations
 
 import re
@@ -23,7 +13,7 @@ OPS_C = (ROOT / "components/lxveos_caps/src/lxveos_ops.c").read_text(encoding="u
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 EVENT_PROTO = (ROOT / "docs/EVENT-PROTOCOL.md").read_text(encoding="utf-8")
 
-# Commands that esp_console provides itself / that are not operator commands to document.
+# Framework and utility commands fall outside the public command table.
 _BUILTIN_CMDS = {"help"}
 
 
@@ -42,11 +32,10 @@ def _catalog() -> dict[str, bool]:
 
 
 def test_every_cli_command_is_documented_in_readme():
-    """Each registered CLI command must appear (as a backtick-quoted token) in the README."""
+    """The README lists registered commands in backticks."""
     missing = []
     for cmd in sorted(_registered_commands()):
-        # Match the command as the leading token inside a backtick span, e.g. `ir recv ...` / `arm` /
-        # `nfc begin ...` — a word boundary after the name avoids matching substrings like "their".
+        # A word boundary prevents a match inside a longer command name.
         if not re.search(r"`" + re.escape(cmd) + r"[ `|]", README):
             missing.append(cmd)
     assert not missing, f"CLI commands missing from the README command table: {missing}"
@@ -221,11 +210,8 @@ def test_status_bridge_line_exposes_arm_state():
     assert 'tx=<0|1>' in README, "README bridge-line doc missing the tx= field"
 
 
-# The catalog (lxveos_ops.c OPS[]) is the SSOT the CC bridge reads, so every security CLI verb must map
-# to a real catalog slug, and every catalog slug must either have a CLI verb or be a KNOWN cli-less row.
-# This is the guard that would have caught the `blehid` drift (a shipped detector with no catalog row, so
-# `features`/`status` under-reported the unit). Curated because one verb can drive several slugs
-# (subghz/nfc/nrf24/ir subcommands) and several slugs are intentionally cli-less.
+# Cyber Controller reads the catalog. An unlisted command would leave both
+# the dashboard and the serial feature list incomplete.
 
 # Introspection/utility verbs that intentionally have NO catalog op.
 _UTILITY_CMDS = {
@@ -303,10 +289,8 @@ def test_every_catalog_slug_has_a_cli_or_is_known_cli_less():
     )
 
 
-# docs/EVENT-PROTOCOL.md documents the wire the CC parser consumes; when the firmware emitter and the doc
-# drift apart, CC mistypes or drops fields (for example, the emitter sent tracker rssi/name, bleflood uniq,
-# blehid rssi that the doc never listed). This guard fails CI the moment an alert `kind`'s emitted fields
-# and its documented fields disagree — in EITHER direction — so the doc can never silently fall behind again.
+# The receiver relies on the published field names. A mismatch can drop
+# data or give it the wrong type.
 
 def _doc_alert_fields() -> dict[str, set[str]]:
     """Parse the `alert` kind-specific bullet list (lines like: - `kind` (`detector`): `f1`(..) `f2` …).
@@ -335,27 +319,22 @@ def _emitted_alert_fields() -> dict[str, set[str]]:
 
 
 def test_event_protocol_alert_fields_match_the_emitter():
-    """The documented `alert` kinds and fields must match the emitter in both directions."""
+    """Check both directions so the field list cannot grow stale."""
     doc, emit = _doc_alert_fields(), _emitted_alert_fields()
-    # Sanity: the parsers must actually find the kinds (so an empty/broken regex can't pass vacuously).
+    # Empty results on both sides would make the comparison pass.
     assert len(emit) >= 14, f"emitter parse found only {len(emit)} alert kinds — regex drifted"
     assert {"tracker", "bleflood", "weak", "wps"} <= set(doc), "doc parse missed known kinds — regex drifted"
-    # Whole-kind parity: every emitted alert kind is documented, and every documented kind is emitted.
     assert set(doc) == set(emit), (
         f"alert kinds drift — only in EVENT-PROTOCOL.md: {sorted(set(doc) - set(emit))}; "
         f"only in the emitter: {sorted(set(emit) - set(doc))}"
     )
-    # Field parity per kind, both directions.
     for kind in sorted(doc):
         d, e = doc[kind], emit[kind]
         assert e <= d, f"alert kind={kind}: emitter sends {sorted(e - d)} NOT documented in EVENT-PROTOCOL.md"
         assert d <= e, f"alert kind={kind}: EVENT-PROTOCOL.md documents {sorted(d - e)} the emitter never sends"
 
 
-# test_every_cli_command_is_documented_in_readme checks only TOP-LEVEL verbs. Multi-verb commands
-# (subghz/nrf24/nfc/ir/nvs) advertise sub-verbs in their .help ("nvs get | set | export | import"); those
-# must be in the README too — this would have caught the nrf24 `scan [sweeps]` drift and the nvs
-# export/import.
+# The command table can list the parent command while missing a subcommand.
 
 def _cli_subverbs() -> set[str]:
     """Sub-verbs the CLI actually branches on: the literal in each `strcmp(argv[1], "X")`. This is cleaner
@@ -366,7 +345,7 @@ def _cli_subverbs() -> set[str]:
 def test_registered_subverbs_are_documented_in_readme():
     """Check subcommands separately because the command table lists only top-level verbs."""
     subs = _cli_subverbs()
-    # Sanity: the parse must find real sub-verbs (so an empty/broken regex can't pass vacuously).
+    # A broken parser must not turn this into an empty comparison.
     assert {"export", "import", "mousejack", "decode"} <= subs, "sub-verb parse missed known sub-verbs"
     missing = sorted(s for s in subs if not re.search(r"`[^`]*\b" + re.escape(s) + r"\b", README))
     assert not missing, (

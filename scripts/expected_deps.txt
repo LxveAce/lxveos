@@ -1,20 +1,7 @@
-# Managed-dependency version pins for the ESP-IDF Component Manager (drift gate; see scripts/check_deps.py).
-#
-# The Component Manager resolves the caret ranges declared in each component's idf_component.yml
-# (components/lxveos_board -> esp_lcd_ili9341 "^2.0"; components/lxveos_gui -> esp_lvgl_port "^2", lvgl "^9")
-# down to these exact versions. dependencies.lock is regenerated (and git-ignored) every build, so this file
-# is the committed record of what those ranges are EXPECTED to resolve to. CI runs check_deps.py against the
-# freshly generated lock and fails the build on any drift, so a new upstream minor/patch can't slip into a
-# security-firmware build unreviewed. To adopt an upgrade, bump the version here in the same commit.
-#
-# This lists EVERY registry component in the resolved lock, direct and transitive: cmake_utilities is pulled
-# in transitively (an esp_lcd/esp_lvgl_port build helper), so it is pinned too — a transitive bump is just as
-# much a supply-chain change as a direct one. The `idf` pseudo-dependency is not a registry component and is
-# not pinned here (the check ignores it). If a new transitive dep appears, CI fails "UNEXPECTED": review it,
-# then add its pin here in the same commit.
-#
-# Format: <namespace/component> <exact-version>   (versions verified from CI build 29434291479 + the ESP
-# Component Registry, IDF v6.0.2)
+# The build regenerates dependencies.lock. These pins cover direct and transitive
+# registry components, including cmake_utilities. Review any addition or change
+# before updating the matching pin. The idf entry belongs to the SDK.
+# Versions checked against CI build 29434291479 and the registry for IDF v6.0.2.
 atanisoft/esp_lcd_touch_xpt2046 1.0.6
 espressif/cmake_utilities 0.5.3
 espressif/esp_lcd_ili9341 2.0.2

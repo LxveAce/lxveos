@@ -22,14 +22,12 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# .bin files in a build dir that are NOT the app image (bootloader / partition table / OTA seed / the merged
-# flashable). Anything else is a candidate app image.
+# An ESP-IDF build directory also contains boot and partition images.
 NON_APP_BINS = ("bootloader.bin", "partition-table.bin", "partition_table.bin", "ota_data_initial.bin")
 
 
 def parse_size(tok: str) -> int:
-    """A partition size/offset token -> bytes. Accepts hex (0x...), decimal, and a K/M suffix (1024-based),
-    the same forms ESP-IDF's gen_esp32part.py accepts."""
+    """Convert an ESP-IDF size or offset to bytes. Hex and decimal values accept binary K and M suffixes."""
     tok = tok.strip()
     if not tok:
         raise ValueError("empty size token")
@@ -42,7 +40,7 @@ def parse_size(tok: str) -> int:
 
 
 def parse_partitions(text: str) -> list[dict]:
-    """Parse a partition CSV (Name,Type,SubType,Offset,Size) into rows, skipping comments/blank lines."""
+    """Read Name, Type, SubType, Offset and Size from nonblank CSV rows outside comments."""
     parts = []
     for line in text.splitlines():
         line = line.split("#", 1)[0].strip()
@@ -56,15 +54,15 @@ def parse_partitions(text: str) -> list[dict]:
 
 
 def app_slot_size(parts: list[dict]) -> int | None:
-    """Bytes the app image must fit. The smallest app-type slot bounds it: with OTA the app has to fit BOTH
-    ota_0 and ota_1 (equal), and factory-only has a single slot. None if the table declares no app slot."""
+    """Return the smallest app slot in bytes, or None if there are no app partitions.
+
+    An update must fit both OTA slots. Factory-only layouts have one slot."""
     apps = [p["size"] for p in parts if p["type"] == "app"]
     return min(apps) if apps else None
 
 
 def evaluate(app_bytes: int, slot_bytes: int, budget: float) -> tuple[str, float, str]:
-    """Classify the app against its slot. Returns (level, used_pct, message) where level is
-    'fail' (overflows the slot), 'warn' (fits but over the soft budget fraction) or 'ok'."""
+    """Return (level, used_pct, message). Overflow means fail. Crossing only the soft budget means warn. Otherwise the level is ok."""
     used_pct = 100.0 * app_bytes / slot_bytes
     free = slot_bytes - app_bytes
     if app_bytes > slot_bytes:
@@ -78,8 +76,7 @@ def evaluate(app_bytes: int, slot_bytes: int, budget: float) -> tuple[str, float
 
 
 def find_app_bin(build_dir: str, project: str) -> str | None:
-    """Locate the app image in a build dir: prefer <project>.bin, else the largest .bin that isn't a
-    bootloader / partition table / OTA seed / merged image."""
+    """Prefer the project binary. Otherwise choose the largest binary after excluding boot, partition, OTA seed and merged images."""
     preferred = os.path.join(build_dir, f"{project}.bin")
     if os.path.isfile(preferred):
         return preferred

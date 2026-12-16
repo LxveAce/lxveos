@@ -1,7 +1,3 @@
-// Host-side unit test for lxveos_evt — the "LXVEOS/1 <type> k=v ..." serial-bridge event-line builder that the
-// Cyber Controller parser binds to. The exact wire format matters (CC splits on spaces and hex-decodes free-text
-// fields), so this asserts byte-exact output, the hex/MAC encodings, and — critically — that a small buffer is
-// never overrun (the builder is used with fixed stack buffers on-device). Dependency-free: plain libc, no stubs.
 #include <stdio.h>
 #include <string.h>
 
@@ -41,19 +37,16 @@ static void test_field_encodings(void)
     char b[128];
     size_t n;
 
-    // Empty hex field emits "key=" (CC decodes to empty).
     n = lxveos_evt_begin(b, sizeof(b), "x");
     n = lxveos_evt_kv_hex(b, sizeof(b), n, "ssid", NULL, 0);
     CHECK(strcmp(b, "LXVEOS/1 x ssid=") == 0);
 
-    // Unsigned + a hidden/space-containing SSID hex-encodes safely (space 0x20 -> "20").
     n = lxveos_evt_begin(b, sizeof(b), "ap");
     uint8_t ss[] = {'a', ' ', 'b'};  // 61 20 62 — the space would break a space-split parser if raw
     n = lxveos_evt_kv_hex(b, sizeof(b), n, "ssid", ss, sizeof(ss));
     n = lxveos_evt_kv_uint(b, sizeof(b), n, "heap", 123456UL);
     CHECK(strcmp(b, "LXVEOS/1 ap ssid=612062 heap=123456") == 0);
 
-    // Negative rssi and a plain token value.
     n = lxveos_evt_begin(b, sizeof(b), "sta");
     n = lxveos_evt_kv_int(b, sizeof(b), n, "rssi", -91);
     n = lxveos_evt_kv(b, sizeof(b), n, "state", "assoc");
@@ -62,8 +55,7 @@ static void test_field_encodings(void)
 
 static void test_bounds_no_overrun(void)
 {
-    // Give a 32-byte buffer but tell the builder cap=10, then overflow it. Bytes at/after index 10 must be
-    // untouched (proves nothing was written past cap), and the string stays NUL-terminated within cap.
+    // The unused bytes after the declared capacity catch an out-of-bounds write.
     char big[32];
     memset(big, 'Z', sizeof(big));
     size_t n = lxveos_evt_begin(big, 10, "ap");            // "LXVEOS/1 ap" is 11 > 9 -> truncates
@@ -86,7 +78,6 @@ static void test_bad_args(void)
     b[0] = 'x';
     CHECK(lxveos_evt_begin(b, sizeof(b), "") == 0 && b[0] == '\0');
 
-    // Appenders with NULL key/value leave the offset unchanged.
     size_t n = lxveos_evt_begin(b, sizeof(b), "ap");
     CHECK(lxveos_evt_kv(b, sizeof(b), n, NULL, "v") == n);
     CHECK(lxveos_evt_kv(b, sizeof(b), n, "k", NULL) == n);

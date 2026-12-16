@@ -1,5 +1,3 @@
-// lxveos_baseline — see the header. Pure libc-only baseline set / diff / codec, host-tested off-target
-// (tests/host_c/test_baseline.c). No radio, no ESP-IDF: the caller supplies addresses from a Wi-Fi/BLE scan.
 #include "lxveos_baseline.h"
 
 #include <string.h>  // memcmp, memcpy, memmove
@@ -14,7 +12,6 @@ size_t lxveos_baseline_insert(uint8_t (*set)[6], size_t n, size_t cap, const uin
     if (set == NULL || addr == NULL || n >= cap) {
         return n;  // full set or bad args -> unchanged
     }
-    // Locate the sorted insertion point; bail on an exact match (dedup).
     size_t i = 0;
     for (; i < n; i++) {
         int c = lxveos_baseline_cmp(set[i], addr);

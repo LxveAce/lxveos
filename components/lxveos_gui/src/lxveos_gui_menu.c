@@ -1,7 +1,3 @@
-// lxveos_gui_menu — pure text composition for the on-device GUI (see lxveos_gui_menu.h). No LVGL / esp_lcd,
-// so the per-op label, arm-banner and detail-card string building is host-unit-tested off-target. The GUI
-// (lxveos_gui.c) iterates the op catalog and wraps each label in an LVGL row; the headless serial catalog
-// dump lives in the `features` CLI command (lxveos_cli.c).
 #include "lxveos_gui_menu.h"
 
 #include <stdarg.h>
@@ -61,8 +57,6 @@ uint32_t lxveos_gui_arm_banner_color(lxveos_arm_state_t state)
     }
 }
 
-// Append one printf-formatted chunk at *off, honouring the remaining capacity. Returns false (caller stops)
-// when the buffer is full or the chunk would truncate — the bounded-write discipline the detail card is built on.
 static bool detail_append(char *buf, size_t cap, size_t *off, const char *fmt, ...)
 {
     va_list ap;

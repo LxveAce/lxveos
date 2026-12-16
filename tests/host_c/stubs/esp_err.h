@@ -1,7 +1,5 @@
 #pragma once
-// Minimal host-test stub for ESP-IDF's esp_err.h — just enough for lxveos_arm.c to compile and run under a
-// plain host compiler. Values are distinct (their exact numbers don't matter to the tests, only that the code
-// and the test agree via these same macros). NOT used by the firmware build, which uses the real ESP-IDF header.
+// Host tests need distinct error values. Their exact numbers are irrelevant.
 #include <stdint.h>
 
 typedef int esp_err_t;

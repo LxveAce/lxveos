@@ -1,11 +1,8 @@
-// lxveos_cfg — see lxveos_cfg.h. Dependency-free escaped-text config codec, host-tested off-target
-// (tests/host_c/test_cfg.c). libc-only: string.h, no allocation.
 #include "lxveos_cfg.h"
 
 #include <string.h>  // memcpy
 
-// Append `s` to out at offset *o, backslash-escaping the three structural bytes. Returns false if it would
-// overflow (leaving room for the caller's trailing separator + a final NUL is the caller's job).
+// The caller reserves room for the separator and final NUL.
 static bool esc_append(const char *s, char *out, size_t cap, size_t *o)
 {
     for (; *s != '\0'; s++) {

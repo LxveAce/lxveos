@@ -1,7 +1,3 @@
-// LxveOS capability registry (M0). Builds the compile-time capability mask from this board's
-// CONFIG_LXVEOS_HAS_* symbols (generated from cyd_boards.json) and, at boot, seeds the runtime-active
-// mask from it. Runtime-only add-on detection (CC1101 / nRF24 / PN532 on a bus, eFuse-gated silicon) is
-// TODO(M1) and slots into lxveos_caps_probe() without touching callers — they gate on lxveos_cap_active().
 #include "lxveos_caps.h"
 
 #include <stddef.h>
@@ -31,8 +27,7 @@ static const char *const CAP_NAMES[LXVEOS_CAP_COUNT] = {
 
 static lxveos_cap_mask_t s_active;  // resolved by lxveos_caps_probe(); 0 until then
 
-// The set the image was compiled with: one bit per CONFIG_LXVEOS_HAS_* that is `y` for this board. A
-// disabled bool Kconfig leaves its CONFIG_* undefined, so #ifdef is the correct test.
+// Kconfig leaves disabled booleans undefined.
 static lxveos_cap_mask_t builtin_mask(void)
 {
     lxveos_cap_mask_t m = 0;
@@ -77,9 +72,7 @@ lxveos_cap_mask_t lxveos_caps_builtin(void)
     return builtin_mask();
 }
 
-// The attachable add-ons for this board: one bit per CONFIG_LXVEOS_ADDON_* (a feature marked "addon" in
-// cyd_boards.json — an external module on operator-supplied pins, not compiled/soldered in). Same #ifdef
-// pattern as builtin_mask; a board can't list a cap as both HAS and ADDON (the manifest enforces one value).
+// The manifest keeps built-in and attachable capabilities mutually exclusive.
 static lxveos_cap_mask_t addon_mask(void)
 {
     lxveos_cap_mask_t m = 0;
@@ -143,8 +136,7 @@ lxveos_cap_mask_t lxveos_caps_active(void)
 
 lxveos_cap_mask_t lxveos_caps_probe(void)
 {
-    // M0: the active set == the compile-time set. TODO(M1): OR in add-on buses (CC1101/nRF24/PN532) and
-    // eFuse-gated silicon features detected here; nothing above lxveos_cap_active() needs to change.
+    // The active mask currently reflects the build configuration only.
     s_active = builtin_mask();
 
     char line[160];

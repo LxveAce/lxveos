@@ -1,8 +1,3 @@
-// Host-side unit test for lxveos_gui_menu — the on-device GUI's pure text composition (no LVGL / esp_lcd).
-// Covers the ARM/SAFE banner mapping, the per-op list-button label and the op detail card. These are driven
-// off the real op catalog (lxveos_ops.c) + capability registry (lxveos_caps.c), compiled here against the host stubs
-// (esp_log.h + a fixture sdkconfig.h that models a Wi-Fi board with a sub-GHz add-on). Built + run by
-// tests/host_c/run.sh. Aborts (non-zero exit) on the first failed assertion.
 #include "lxveos_gui_menu.h"
 
 #include <assert.h>
@@ -25,7 +20,6 @@ static void test_arm_banner(void)
     lxveos_gui_compose_arm_banner(b, sizeof(b), (lxveos_arm_state_t)99);
     assert(strcmp(b, "?") == 0);
 
-    // cap==0 must be a safe no-op (doesn't touch buf); cap==1 yields just a terminator.
     char guard[4] = {'Z', 'Z', 'Z', 'Z'};
     lxveos_gui_compose_arm_banner(guard, 0, LXVEOS_ARM_ARMED);
     assert(guard[0] == 'Z');
@@ -44,13 +38,11 @@ static void test_arm_banner_color(void)
     assert(lxveos_gui_arm_banner_color((lxveos_arm_state_t)99) == 0x39FF14u);
 }
 
-// Does `hay` contain `needle`? (thin strstr wrapper, keeps the asserts readable)
 static int has(const char *hay, const char *needle)
 {
     return strstr(hay, needle) != NULL;
 }
 
-// Find a catalog op by slug (NULL if absent).
 static const lxveos_op_t *find_op(const char *slug)
 {
     for (size_t i = 0; i < lxveos_ops_count(); i++) {
@@ -99,7 +91,6 @@ static void test_detail(void)
     lxveos_gui_compose_detail(d, sizeof(d), sg);
     assert(has(d, "attachable"));
 
-    // NULL op -> safe placeholder; cap 0 -> no write; small cap -> truncated but terminated.
     lxveos_gui_compose_detail(d, sizeof(d), NULL);
     assert(strcmp(d, "(no op selected)") == 0);
     char z = 'Q';
@@ -116,8 +107,6 @@ static void test_detail(void)
 
 static void test_op_label(void)
 {
-    // The per-op list-button label the interactive launcher (B12d) puts on each tappable row: glyph + slug +
-    // policy tag, no leading space / newline. Fixture: Wi-Fi built in, sub-GHz add-on.
     lxveos_caps_probe();
     char lbl[64];
 
@@ -137,7 +126,6 @@ static void test_op_label(void)
     lxveos_gui_compose_op_label(lbl, sizeof(lbl), find_op("wifi_5ghz_scan"));
     assert(strcmp(lbl, "[x] wifi_5ghz_scan") == 0);
 
-    // NULL op -> placeholder; cap 0 -> no write.
     lxveos_gui_compose_op_label(lbl, sizeof(lbl), NULL);
     assert(strcmp(lbl, "(none)") == 0);
     char z = 'Q';
@@ -172,7 +160,6 @@ static void test_run_hint(void)
     lxveos_gui_compose_run_hint(h, sizeof(h), find_op("wifi_5ghz_scan"));
     assert(has(h, "Unavailable - needs "));
 
-    // NULL op -> empty string; cap 0 -> no write; small cap -> truncated but NUL-terminated, nothing past cap.
     char q = 'Q';
     lxveos_gui_compose_run_hint(&q, 0, find_op("wifi_ap_scan"));
     assert(q == 'Q');
@@ -194,13 +181,11 @@ static void test_ops_tally(void)
     lxveos_ops_tally(&r, &p, &a, &u);
     // Every op lands in exactly one status bucket, so the four counts partition the whole catalog.
     assert(r + p + a + u == lxveos_ops_count());
-    // NULL outputs are safe -- each is written only when non-NULL.
     lxveos_ops_tally(NULL, NULL, NULL, NULL);
 }
 
 static void test_op_name_helpers(void)
 {
-    // Category names + the "?" fallback for an out-of-range value (never a fabricated label).
     assert(strcmp(lxveos_opcat_name(LXVEOS_OPCAT_RECON), "recon") == 0);
     assert(strcmp(lxveos_opcat_name(LXVEOS_OPCAT_ATTACK), "attack") == 0);
     assert(strcmp(lxveos_opcat_name(LXVEOS_OPCAT_DEFENSE), "defense") == 0);
@@ -208,14 +193,12 @@ static void test_op_name_helpers(void)
     assert(strcmp(lxveos_opcat_name(LXVEOS_OPCAT_MISC), "misc") == 0);
     assert(strcmp(lxveos_opcat_name((lxveos_opcat_t)-1), "?") == 0);
     assert(strcmp(lxveos_opcat_name((lxveos_opcat_t)LXVEOS_OPCAT_COUNT), "?") == 0);
-    // Status names + fallback.
     assert(strcmp(lxveos_op_status_name(LXVEOS_OP_READY), "ready") == 0);
     assert(strcmp(lxveos_op_status_name(LXVEOS_OP_PLANNED), "planned") == 0);
     assert(strcmp(lxveos_op_status_name(LXVEOS_OP_UNAVAILABLE), "unavailable") == 0);
     assert(strcmp(lxveos_op_status_name(LXVEOS_OP_ATTACHABLE), "attachable") == 0);
     assert(strcmp(lxveos_op_status_name((lxveos_op_status_t)-1), "?") == 0);
     assert(strcmp(lxveos_op_status_name((lxveos_op_status_t)(LXVEOS_OP_ATTACHABLE + 1)), "?") == 0);
-    // Class names + fallback.
     assert(strcmp(lxveos_op_class_name(LXVEOS_OPCLASS_STD), "std") == 0);
     assert(strcmp(lxveos_op_class_name(LXVEOS_OPCLASS_OFFENSIVE), "offensive") == 0);
     assert(strcmp(lxveos_op_class_name(LXVEOS_OPCLASS_RESTRICTED), "restricted") == 0);

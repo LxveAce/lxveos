@@ -22,12 +22,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def parse_lock_deps(text: str) -> dict[str, str]:
-    """Extract {component_name: resolved_version} from a dependencies.lock (ESP-IDF 2.x YAML format).
+    """Read component versions from the dependencies block in ESP-IDF 2.x YAML.
 
-    Scoped to the top-level `dependencies:` block: a 2-space-indented `name:` key starts a dependency and
-    its 4-space-indented `version:` child gives the resolved version. Top-level keys (manifest_hash, target,
-    the lock's own `version:`) and nested `source:` fields are ignored. Returns {} on an unrecognisable file
-    so the caller can fail loudly instead of silently passing."""
+    Match only direct version fields. The lock format and nested sources
+    have their own versions. Return an empty mapping for an unknown format."""
     deps: dict[str, str] = {}
     in_deps = False
     current: str | None = None
@@ -54,8 +52,7 @@ def parse_lock_deps(text: str) -> dict[str, str]:
 
 
 def parse_expected(text: str) -> dict[str, str]:
-    """Parse scripts/expected_deps.txt: one `namespace/component  exact-version` per line, # comments and
-    blank lines skipped."""
+    """Read one component and exact version per line, ignoring comments and blank lines."""
     expected: dict[str, str] = {}
     for line in text.splitlines():
         line = line.split("#", 1)[0].strip()
@@ -69,12 +66,11 @@ def parse_expected(text: str) -> dict[str, str]:
 
 
 def evaluate(locked: dict[str, str], expected: dict[str, str]) -> tuple[list[tuple[str, str, str]], bool]:
-    """Compare resolved lock versions against the expected pins. Returns (rows, ok): rows is a list of
-    (name, status, detail) with status in {ok, DRIFT, MISSING, UNEXPECTED}; ok is True iff nothing drifted.
+    """Return (rows, ok) with one (name, status, detail) row per comparison.
 
-    A pinned dep that is absent from the lock is MISSING; a version mismatch is DRIFT. Any *registry* dep
-    (namespace/name) present in the lock but not pinned is UNEXPECTED (a new dependency slipped in). Non-slash
-    entries (the `idf` pseudo-dep) are never flagged as unexpected."""
+    A missing pin target is MISSING and a different version is DRIFT.
+    An unpinned registry component is UNEXPECTED. Ignore non-registry
+    entries such as idf. The check passes only if every status is ok."""
     rows: list[tuple[str, str, str]] = []
     ok = True
     for name in sorted(expected):

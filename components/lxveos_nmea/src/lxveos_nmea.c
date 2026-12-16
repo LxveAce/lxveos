@@ -1,5 +1,3 @@
-// lxveos_nmea — see lxveos_nmea.h. Dependency-free NMEA-0183 parser (checksum + GxRMC/GxGGA), host-tested
-// off-target (tests/host_c/test_nmea.c). libc-only: string.h + strtod, no math.h, no allocation.
 #include "lxveos_nmea.h"
 
 #include <stdlib.h>  // strtod
@@ -61,7 +59,7 @@ static int field_int(const char *f, size_t n)
     return v;
 }
 
-// Parse an "hhmmss(.sss)" UTC field into out->hour/minute/second; sets has_time only on a full hhmmss.
+// Only a complete hhmmss field supplies a UTC time.
 static void parse_time(const char *f, size_t n, lxveos_nmea_fix_t *out)
 {
     if (n < 6) {
@@ -122,7 +120,6 @@ bool lxveos_nmea_parse(const char *s, size_t len, lxveos_nmea_fix_t *out)
         return false;
     }
 
-    // Split into comma-separated fields, stopping at '*' / CR / LF. fs[0] is the "$xxTYP" token.
     const char *fs[20];
     size_t fl[20];
     int nf = 1;

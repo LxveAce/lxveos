@@ -1,10 +1,7 @@
 #pragma once
-// lxveos_baseline — dependency-free (libc-only) environment-fingerprint baseline: a sorted set of 6-byte device
-// addresses (Wi-Fi BSSIDs or BLE addresses) plus a diff that reports what APPEARED / DISAPPEARED since a saved
-// baseline, and a compact serializer to persist it. A counter-surveillance primitive: snapshot the devices in a
-// known-safe place, then later diff a fresh scan to surface a newly-present tracker/camera (added) or a device
-// that left (removed). Kept a standalone component so the set/diff/codec host-test off-target
-// (tests/host_c/test_baseline.c). PURE — no radio here; the caller feeds it addresses from a Wi-Fi/BLE scan.
+// The caller supplies six-byte device addresses. This sorted baseline tracks
+// arrivals and departures without reading a radio. The same compact format
+// works on the board and in host tests.
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>

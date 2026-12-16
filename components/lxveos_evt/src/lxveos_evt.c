@@ -1,11 +1,9 @@
-// lxveos_evt — see lxveos_evt.h. Bounded builder for "LXVEOS/1 <type> k=v ..." serial-bridge event lines.
-// Pure libc (stdio/stdarg) so it host-tests off-target with no ESP-IDF dependency.
 #include "lxveos_evt.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 
-// Emission gate (see the header). Plain process-global; set by the `bridge` command, read at every emit site.
+// The bridge setting applies to the whole process.
 static bool s_evt_enabled = false;
 
 void lxveos_evt_set_enabled(bool on) { s_evt_enabled = on; }

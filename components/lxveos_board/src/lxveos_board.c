@@ -1,6 +1,5 @@
-// LxveOS board bring-up (M0 scaffold). Wires the esp-bsp-shaped structure and, on the CYD, the runtime
-// panel-identity resolution (ILI9341 vs ST7789, cached to NVS). Real esp_lcd/LVGL panel + input bring-up
-// is TODO(M0/M1); today this resolves + logs the panel and reports capabilities from board_info.h.
+// The generated board data fixes the display wiring. The classic CYD
+// still needs a runtime check because two panels share that wiring.
 #include "lxveos_board.h"
 #include "lxveos_board_panel.h"
 #include "bsp/display.h"
@@ -73,8 +72,7 @@ static void resolve_panel(void)
 const char *bsp_display_panel(void) { return s_panel; }
 
 #if LXVEOS_DISP_HAS_PINS
-// The M0 SPI display fleet (currently the CYD) drives the panel on HSPI / SPI2. A board that put its
-// display on another host would key this off board_info.h; SPI2 is correct for the current fleet.
+// Current SPI displays use HSPI (SPI2).
 #define LXVEOS_LCD_SPI_HOST  SPI2_HOST
 
 static esp_lcd_panel_io_handle_t s_panel_io;      // valid after a successful bring_up_panel_io()
@@ -82,17 +80,14 @@ static esp_lcd_panel_handle_t    s_panel_handle;  // concrete panel, valid after
 static uint8_t s_probe_d3[3];                     // RDID4 (0xD3) read at bring-up: 00 93 41 => ILI9341
 
 #if LXVEOS_DISP_PIN_BL >= 0
-// Backlight PWM: one low-speed LEDC timer + channel on the BL pin, 10-bit @ 5 kHz (well above flicker,
-// gentle on the transistor). bsp_display_backlight_set() maps 0-100% to duty, honouring BL_ACTIVE_LEVEL
-// (active-HIGH on the CYD -> higher duty = brighter; an active-LOW panel is the inverted duty).
+// The CYD backlight is active high. Active-low panels need the opposite
+// PWM duty cycle. The 5 kHz carrier avoids visible flicker.
 #define LXVEOS_BL_LEDC_MODE     LEDC_LOW_SPEED_MODE
 #define LXVEOS_BL_LEDC_TIMER    LEDC_TIMER_0
 #define LXVEOS_BL_LEDC_CHANNEL  LEDC_CHANNEL_0
 #define LXVEOS_BL_DUTY_MAX      ((1 << 10) - 1)   // 10-bit resolution
 static bool s_bl_pwm;   // true once the LEDC channel is configured (else fall back to GPIO on/off)
 
-// Configure the backlight and turn it on. LEDC PWM when the manifest marks the panel dimmable
-// (LXVEOS_DISP_BL_PWM), otherwise a plain push-pull GPIO driven to the active level.
 static esp_err_t backlight_init(void)
 {
 #if LXVEOS_DISP_BL_PWM
@@ -131,10 +126,8 @@ static esp_err_t backlight_init(void)
 }
 #endif  // LXVEOS_DISP_PIN_BL >= 0
 
-// Bring up the display SPI bus + esp_lcd panel-IO handle from the generated GPIOs (LXVEOS_DISP_PIN_*).
-// This is the transport half; creating the concrete panel (ST7789 built-in vs ILI9341 managed, per the
-// resolved identity) + reset/init/backlight/LVGL is the next increment. The pins are community-verified
-// (see cyd_boards.json display.pins _note) and compile-checked in CI — NOT yet run on this hardware.
+// The display pins in cyd_boards.json come from community reports.
+// CI checks compilation only. The pinout still needs a bench test.
 static esp_err_t bring_up_panel_io(void)
 {
     const spi_bus_config_t buscfg = {
@@ -162,10 +155,8 @@ static esp_err_t bring_up_panel_io(void)
     ESP_LOGI(TAG, "panel-IO up: SPI2 sclk=%d mosi=%d cs=%d dc=%d bl=%d", LXVEOS_DISP_PIN_SCLK,
              LXVEOS_DISP_PIN_MOSI, LXVEOS_DISP_PIN_CS, LXVEOS_DISP_PIN_DC, LXVEOS_DISP_PIN_BL);
 
-    // Probe the panel over the IO handle: read its ID registers (RDDID 0x04, and RDID4 0xD3 which
-    // returns 00 93 41 on an ILI9341). A real panel on these pins answers with a meaningful ID; an
-    // unconnected bus reads all-0x00 / all-0xFF. This is both the flagship ILI9341-vs-ST7789 probe
-    // seed and a positive "is this board physically the CYD?" hardware check over serial.
+    // An open bus can read all zeroes or all ones. RDDID checks for a
+    // response before RDID4 distinguishes the two CYD panels.
     uint8_t id04[3] = {0}, idd3[3] = {0};
     esp_err_t r04 = esp_lcd_panel_io_rx_param(s_panel_io, 0x04, id04, sizeof(id04));
     esp_err_t rd3 = esp_lcd_panel_io_rx_param(s_panel_io, 0xD3, idd3, sizeof(idd3));
@@ -176,8 +167,6 @@ static esp_err_t bring_up_panel_io(void)
     s_probe_d3[1] = idd3[1];
     s_probe_d3[2] = idd3[2];
 
-    // Backlight up (LEDC PWM on the CYD's GPIO21, dimmable; see backlight_init). A lit backlight is the
-    // visible "this is the CYD" signal, and bsp_display_backlight_set() can dim it from here on.
 #if LXVEOS_DISP_PIN_BL >= 0
     ESP_RETURN_ON_ERROR(backlight_init(), TAG, "backlight");
 #endif
@@ -199,14 +188,8 @@ static void cache_resolved_panel(const char *name)
 }
 #endif
 
-// Create the concrete esp_lcd panel on the panel-IO handle, initialise it, and paint a solid
-// proof-of-life fill. On a runtime-probe board (classic CYD) the driver is chosen from the RDID4 (0xD3)
-// probe: a 1-USB CYD reads 00 93 41 => ILI9341 (the managed espressif/esp_lcd_ili9341 driver); a 2-USB CYD
-// => ST7789 (built into esp_lcd). A fixed-driver board uses its LXVEOS_DISP_DRIVER_IS_<DRIVER> selector.
-// All share the esp_lcd_panel_dev_config_t + panel-ops interface. reset_gpio_num = -1 is valid (RST tied to
-// EN on the CYD). The resolved driver is published to s_panel so bsp_display_panel()/the CC status line
-// report the real panel, not the "ILI9341|ST7789" build placeholder. A lit, green-filled screen is the
-// visible "the panel is really up" signal. UNVERIFIED on hardware; extra confirms the variant on real glass.
+// On the CYD, reset is tied to EN, so reset_gpio_num can be -1.
+// The panel variant and the green test fill still need hardware checks.
 static esp_err_t create_panel(void)
 {
     esp_lcd_panel_dev_config_t pcfg = {
@@ -217,7 +200,6 @@ static esp_err_t create_panel(void)
     const char *panel_name;
     bool invert;
 #if LXVEOS_DISP_RUNTIME_PROBE
-    // Classic CYD: the RDID4 (0xD3) probe distinguishes a 1-USB ILI9341 (reads 00 93 41) from a 2-USB ST7789.
     const bool is_ili9341 = (s_probe_d3[0] == 0x00 && s_probe_d3[1] == 0x93 && s_probe_d3[2] == 0x41);
     if (is_ili9341) {
         ESP_RETURN_ON_ERROR(esp_lcd_new_panel_ili9341(s_panel_io, &pcfg, &s_panel_handle), TAG, "new ili9341");
@@ -227,35 +209,29 @@ static esp_err_t create_panel(void)
     invert = !is_ili9341;   // ST7789 needs inversion; ILI9341 does not
     panel_name = lxveos_panel_from_probe_d3(s_probe_d3);   // "ILI9341" / "ST7789" (host-tested decision)
 #elif LXVEOS_DISP_DRIVER_IS_ST7796
-    // Fixed-driver board (3.5" CYD ESP32-3248S035R): ST7796 320x480. Like the ILI9341 (and unlike the ST7789)
-    // it does not need colour inversion.
+    // The 3.5-inch ST7796 and the ILI9341 don't need the ST7789 color inversion.
     ESP_RETURN_ON_ERROR(esp_lcd_new_panel_st7796(s_panel_io, &pcfg, &s_panel_handle), TAG, "new st7796");
     invert = false;
     panel_name = "ST7796";
 #else
-    // A display board reached create_panel() with real pins but neither a runtime probe nor a wired
-    // fixed-driver constructor. Fail LOUD at compile time rather than silently running the classic-CYD 0xD3
-    // heuristic on a panel it doesn't fit (the old fall-through). Wire an esp_lcd_new_panel_* branch +
-    // LXVEOS_DISP_DRIVER_IS_<DRIVER> selector (and add the driver to FIXED_DISPLAY_DRIVERS) for that panel.
+    // A fixed panel must never fall through to the classic CYD probe.
+    // Its selector in FIXED_DISPLAY_DRIVERS needs a matching constructor.
 #error "create_panel: board has display pins but no panel constructor for its fixed driver"
 #endif
     ESP_RETURN_ON_ERROR(esp_lcd_panel_reset(s_panel_handle), TAG, "panel reset");
     ESP_RETURN_ON_ERROR(esp_lcd_panel_init(s_panel_handle), TAG, "panel init");
-    // Visible-window origin offset (0/0 on the CYD; non-zero for shifted panel cuts, from the manifest).
+    // Some panels start the visible area away from the RAM origin.
     esp_lcd_panel_set_gap(s_panel_handle, LXVEOS_DISP_GAP_X, LXVEOS_DISP_GAP_Y);
     esp_lcd_panel_invert_color(s_panel_handle, invert);
     esp_lcd_panel_disp_on_off(s_panel_handle, true);
 
-    // Publish the resolved driver so bsp_display_panel()/the CC status line report the truth, not the "A|B"
-    // placeholder; on a runtime-probe board cache it so the next boot skips the probe.
     snprintf(s_panel, sizeof(s_panel), "%s", panel_name);
 #if LXVEOS_DISP_RUNTIME_PROBE
     cache_resolved_panel(panel_name);
 #endif
 
-    // Proof-of-life: paint the panel LxveAce green in DRAM-friendly 16-line horizontal bands (no full
-    // framebuffer — the classic CYD has no PSRAM). Every band holds identical pixels, so reusing the one
-    // static buffer across queued draws is safe. Byte order / exact hue are HW-tune once on real glass.
+    // The classic CYD has no PSRAM. Identical pixels let queued draws share
+    // one static 16-line buffer. Check byte order and color on hardware.
     static uint16_t band[LXVEOS_DISP_W * 16];
     const uint16_t green = 0x3FE2;   // #39FF14 in RGB565
     for (int i = 0; i < LXVEOS_DISP_W * 16; i++) {
@@ -271,24 +247,19 @@ static esp_err_t create_panel(void)
 }
 
 #if LXVEOS_TOUCH_HAS_PINS
-// XPT2046 resistive touch on its OWN SPI bus (the touch pins are distinct from the display's, so it can't
-// share the display host). SPI3/VSPI is used: it's free on the touch boards (the CYD has no SPI3 add-on
-// radios — those are the lxveos_spibus sub-GHz/nRF24 modules, absent here). A future board that put an add-on
-// radio on SPI3 alongside touch would route this through lxveos_spibus instead. The resulting handle feeds the
-// LVGL pointer indev (lxveos_gui). Coordinate calibration + orientation are a HW-tune (UNVERIFIED on glass).
+// The touch controller feeds LVGL. Its orientation and coordinates still
+// need calibration on hardware.
 #define LXVEOS_TOUCH_SPI_HOST  SPI3_HOST
 static esp_lcd_touch_handle_t s_touch;   // valid after create_touch()
 
 static esp_err_t create_touch(void)
 {
 #if LXVEOS_TOUCH_SHARES_DISPLAY_BUS
-    // 3.5" CYD (ESP32-3248S035R): the XPT2046 rides the display's ALREADY-initialised SPI bus (its sclk/mosi/miso
-    // ARE the display's; only cs/irq are its own). Attach as a second device on that host — do NOT re-init the bus
-    // (a second spi_bus_initialize on the live pins panics). bsp_display_start() runs before bsp_input_start().
+    // The 3.5-inch CYD shares SCLK, MOSI and MISO with the display.
+    // bsp_display_start() already owns that bus. Initializing it again panics.
     const spi_host_device_t touch_host = LXVEOS_LCD_SPI_HOST;
 #else
-    // Classic CYD: touch is on its OWN pins, so bring up a dedicated host (SPI3/VSPI — free here; the add-on-radio
-    // SPI3 users, lxveos_spibus, are absent). See the header note for a future SPI3-radio-alongside-touch board.
+    // Classic CYDs use separate touch pins and have SPI3 free.
     const spi_host_device_t touch_host = LXVEOS_TOUCH_SPI_HOST;
     const spi_bus_config_t tbus = {
         .sclk_io_num = LXVEOS_TOUCH_PIN_SCLK,
@@ -328,11 +299,8 @@ esp_err_t bsp_display_start(void)
 #if LXVEOS_DISP_HAS_PINS
     ESP_RETURN_ON_ERROR(bring_up_panel_io(), TAG, "display bring-up");
     ESP_RETURN_ON_ERROR(create_panel(), TAG, "panel create");
-    // TODO(M1-C next): add LEDC PWM backlight dimming, then hand s_panel_handle/s_panel_io to
-    // esp_lvgl_port and build the LVGL launcher (lxveos_gui).
 #else
-    // This board's display GPIOs aren't in the manifest yet (pins=null). Source + verify them into
-    // cyd_boards.json display.pins (datasheet/community, NOT fabricated) to unlock esp_lcd bring-up here.
+    // A null pinout means the display wiring has yet to be verified.
 #endif
     return ESP_OK;
 }
@@ -372,8 +340,6 @@ esp_err_t bsp_display_backlight_set(uint8_t pct)
 #endif
 }
 
-// Opaque esp_lcd handles for the LVGL port layer (lxveos_gui). NULL until create_panel() runs, and on
-// display boards whose GPIOs aren't in the manifest yet. Cast to esp_lcd_panel_handle_t / _io_handle_t.
 void *bsp_display_panel_handle(void)
 {
 #if LXVEOS_DISP_HAS_PINS
@@ -425,9 +391,7 @@ esp_err_t bsp_display_backlight_set(uint8_t pct)
 
 esp_err_t bsp_input_start(void)
 {
-    // Walk the board's input devices from board_info.h (generated from the manifest's input[]). M0 logs
-    // each; TODO(M0): register each as an LVGL indev of the mapped type (pointer/keypad), and route
-    // lvgl=none devices (e.g. an IMU) to app-level events instead of an indev.
+    // An IMU supplies application events rather than pointer or keypad input.
 #if LXVEOS_INPUT_COUNT > 0
 #define X(cls, ctrl, bus, lvgl) \
     ESP_LOGI(TAG, "input: %-9s ctrl=%-10s bus=%-4s lvgl=%s", cls, (ctrl)[0] ? (ctrl) : "-", bus, lvgl);

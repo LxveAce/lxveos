@@ -1,14 +1,8 @@
 #pragma once
-// lxveos_cfg — dependency-free (libc-only) config serializer: pack a set of {key, value} rows into one
-// escaped text blob and parse it back, for the `nvs export` / `nvs import` operator-config backup. Kept a
-// standalone component so the codec host-tests off-target (tests/host_c/test_cfg.c). The NVS glue that gathers
-// the rows (the user keys + the watchlist) and re-applies them lives in the CLI and is compile-checked by the
-// board matrix; only the escaped-text codec is here.
-//
-// Wire format: one row per line, "key<TAB>value<LF>". A backslash escapes the three bytes that would
-// otherwise be structural, so an embedded tab / newline / backslash survives the round-trip: "\\" -> '\',
-// "\t" -> TAB, "\n" -> LF. Any other backslash escape, a raw control byte, a missing key/value separator, or
-// an over-long field makes the whole blob malformed (parse returns 0) rather than silently loading garbage.
+// NVS access stays in the CLI so host tests can check the codec alone.
+// Rows use key<TAB>value<LF>. Escape backslashes, tabs and newlines as
+// \\, \t and \n. A bad escape, raw control byte, missing separator or
+// oversized field invalidates the entire input.
 #include <stdbool.h>
 #include <stddef.h>
 

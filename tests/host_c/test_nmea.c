@@ -1,6 +1,3 @@
-// Host-side unit test for lxveos_nmea (NMEA-0183 checksum + GxRMC/GxGGA parse). Pure libc, no ESP-IDF. Built
-// + run by tests/host_c/run.sh. Aborts (non-zero exit) on the first failed assertion. The position fixtures
-// are the canonical NMEA reference sentences (their *47 / *6A checksums are well documented).
 #include "lxveos_nmea.h"
 
 #include <assert.h>
@@ -45,12 +42,9 @@ static void test_rmc(void)
 static void test_rejects(void)
 {
     lxveos_nmea_fix_t fix;
-    // a flipped checksum on an otherwise-valid GGA is rejected (last digit 7 -> 8)
     const char *bad = "$GPGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,*48";
     assert(!lxveos_nmea_parse(bad, strlen(bad), &fix));
-    // a checksum-valid but unrecognised sentence type is rejected (XOR("XXX") = 0x58)
     assert(!lxveos_nmea_parse("$XXX*58", 7, &fix));
-    // NULL / too-short inputs
     assert(!lxveos_nmea_parse(NULL, 10, &fix));
     assert(!lxveos_nmea_parse("$", 1, &fix));
 }

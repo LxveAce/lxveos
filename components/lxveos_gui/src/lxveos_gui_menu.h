@@ -1,7 +1,5 @@
 #pragma once
-// Internal text-composition helpers for the LxveOS on-device GUI, split out of lxveos_gui.c so the pure
-// string building (no LVGL, no esp_lcd) can be host-unit-tested (tests/host_c/test_gui_menu.c). lxveos_gui.c
-// wraps the results in LVGL labels.
+// Keep text formatting independent of LVGL so host tests can check it.
 #include <stddef.h>
 #include <stdint.h>
 

@@ -8,10 +8,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import check_deps as c  # noqa: E402
 
-# A realistic ESP-IDF 2.x dependencies.lock: the registry deps LxveOS actually resolves (including the
-# transitive `espressif/cmake_utilities` and the `~1` repackage revision on esp_lvgl_port), the `idf`
-# pseudo-dependency, a nested source: block (whose fields must NOT be read as versions), and the lock's own
-# top-level `version:` field (must NOT be read as a dependency version).
+# Only a component's own version counts. The nested source and the lock
+# format both contain values that can look like dependency versions.
+# Keep the transitive dependency and the ~1 repackaging suffix in this fixture.
 LOCK = """\
 dependencies:
   atanisoft/esp_lcd_touch_xpt2046:
@@ -77,12 +76,10 @@ def test_parse_lock_deps():
         "idf": "6.0.2",
         "lvgl/lvgl": "9.5.0",
     }
-    # The lock's own top-level format version (2.0.0) is never mistaken for a dependency version.
     assert "2.0.0" not in got.values()
 
 
 def test_parse_lock_deps_unrecognisable_is_empty():
-    # A file we can't parse yields {} so main() can fail loudly rather than silently pass.
     assert c.parse_lock_deps("") == {}
     assert c.parse_lock_deps("just some junk\nno yaml here\n") == {}
 
@@ -106,7 +103,7 @@ def test_evaluate_all_match():
     rows, ok = c.evaluate(locked, expected)
     assert ok is True
     assert all(status == "ok" for _n, status, _d in rows)
-    # The `idf` pseudo-dep (no slash) present in the lock but not pinned is NOT flagged unexpected.
+    # The SDK entry has no registry namespace and needs no pin.
     assert not any(name == "idf" for name, _s, _d in rows)
 
 
@@ -133,10 +130,6 @@ def test_evaluate_drift_missing_unexpected():
 
 
 def test_committed_expected_deps_is_consistent():
-    # The shipped pin file parses and pins exactly the managed deps declared across the idf_component.yml
-    # files, direct + transitive (guards against a stray edit / a new dep added to a manifest without a pin
-    # here). esp_lcd_st7796 is the 3.5" CYD panel driver (its only registry transitive is cmake_utilities,
-    # already pinned).
     expected = c.parse_expected((ROOT / "scripts" / "expected_deps.txt").read_text(encoding="utf-8"))
     assert set(expected) == {
         "atanisoft/esp_lcd_touch_xpt2046",
@@ -147,6 +140,5 @@ def test_committed_expected_deps_is_consistent():
         "espressif/esp_lvgl_port",
         "lvgl/lvgl",
     }
-    # A clean lock matching the pins passes the gate end-to-end.
     rows, ok = c.evaluate(c.parse_lock_deps(LOCK), expected)
     assert ok is True and rows

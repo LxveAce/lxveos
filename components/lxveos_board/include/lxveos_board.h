@@ -1,6 +1,5 @@
 #pragma once
-// LxveOS board bring-up entry. The board is selected at build time via LXVEOS_BOARD (exported env var);
-// its details come from the generated boards/<board>/board_info.h. See README.
+// LXVEOS_BOARD selects the generated boards/<board>/board_info.h at build time.
 #include "esp_err.h"
 
 #ifdef __cplusplus

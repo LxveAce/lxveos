@@ -1,3 +1,2 @@
-# Keep shell scripts LF-only so they run on the Linux CI runners regardless of the author's platform
-# (a CRLF in `tests/host_c/run.sh` would break `sh` on Ubuntu).
+# Ubuntu's shell runner needs LF even after a Windows checkout.
 *.sh text eol=lf

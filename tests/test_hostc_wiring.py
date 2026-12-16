@@ -14,7 +14,7 @@ RUN_SH = (HOSTC / "run.sh").read_text(encoding="utf-8")
 
 
 def test_every_hostc_test_is_wired_into_run_sh() -> None:
-    """Each tests/host_c/test_*.c is referenced (compiled + run) by run.sh -- none silently skipped."""
+    """A missing runner entry would let CI pass without executing the test."""
     test_files = sorted(p.name for p in HOSTC.glob("test_*.c"))
     assert test_files, "no host_c test files found -- the glob or path is wrong"
     missing = [name for name in test_files if name not in RUN_SH]
@@ -24,9 +24,8 @@ def test_every_hostc_test_is_wired_into_run_sh() -> None:
 
 
 def test_run_sh_source_paths_exist() -> None:
-    """Every `$here/...` and `$root/...` .c source path run.sh compiles actually exists on disk (no typo/rename)."""
-    # run.sh feeds $CC quoted args; $here = tests/host_c, $root = repo root. Match only the .c source args
-    # (the -I"$root/.../include" dirs end in a directory, not `.c`, so they're skipped).
+    """A renamed source can leave a stale path in the shell script."""
+    # Only quoted .c arguments name sources. Ignore include directories.
     refs = re.findall(r'"\$(here|root)/([^"]+\.c)"', RUN_SH)
     assert refs, "no compiled .c source paths parsed from run.sh -- the pattern or run.sh format changed"
     base = {"here": HOSTC, "root": ROOT}

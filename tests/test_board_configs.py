@@ -26,7 +26,7 @@ def test_manifest_is_valid():
 
 
 def _ci_matrix_boards() -> set[str]:
-    """Board ids the CI build matrix builds (`- { board: <id>, target: … }` rows in build-matrix.yml)."""
+    """Read the board IDs from the CI matrix rows."""
     text = (ROOT / ".github" / "workflows" / "build-matrix.yml").read_text(encoding="utf-8")
     return set(re.findall(r"\bboard:\s*([A-Za-z0-9_]+)", text))
 
@@ -69,10 +69,7 @@ def test_generated_sdkconfig_is_wellformed():
 
 
 def test_addon_features_emit_addon_config():
-    """A feature marked "addon" (external module on operator pins) emits CONFIG_LXVEOS_ADDON_<CAP>=y and NOT
-    HAS_<CAP>, so the op catalog reports it "attachable" rather than a flat "unavailable"; a True feature
-    emits HAS_ and never ADDON_ (a cap is never both). Guards the generator against silently dropping the
-    addon rows again."""
+    """An optional module must stay distinct from a built-in feature."""
     saw_addon = False
     for bid, b in BOARDS.items():
         text = g.sdkconfig_lines(bid, b)
@@ -103,11 +100,7 @@ def test_display_boards_emit_driver_defines():
 
 
 def test_fixed_display_drivers_have_a_selector():
-    """Every present, non-runtime-probe display driver has a matching LXVEOS_DISP_DRIVER_IS_<DRIVER>=1 selector
-    and every other selector is 0; a runtime-probe board leaves them all 0. Catches a new fixed panel added to
-    the manifest without a selector define — the rank-8 latent fall-through where create_panel would otherwise
-    silently run the classic-CYD 0xD3 heuristic on a panel it doesn't fit. (A listed driver that has a selector
-    but no create_panel() branch is caught separately, at C-compile, by create_panel()'s #else #error.)"""
+    """A fixed panel without a selector could fall through to the classic CYD probe."""
     for bid, b in BOARDS.items():
         d = b.get("display", {})
         if not d.get("present"):
@@ -120,24 +113,18 @@ def test_fixed_display_drivers_have_a_selector():
             assert f"#define LXVEOS_DISP_DRIVER_IS_{fd} {want}" in h, \
                 f"{bid}: expected IS_{fd} {want} for driver {drv!r} (runtime_probe={probe})"
         if not probe:
-            # A fixed board's driver MUST be one of the known selectors (else create_panel has no branch and
-            # its #else fires a compile #error). validate_manifest enforces this too — pinned here as well.
+            # A selector without a matching constructor fails the board build.
             assert drv in g.FIXED_DISPLAY_DRIVERS, \
                 f"{bid}: fixed driver {drv!r} not in FIXED_DISPLAY_DRIVERS (create_panel would fall through)"
 
 
 def test_board_ui_profiles_are_a_known_set():
-    """Every board's `ui_profile` is one of the values the BSP actually supports — the set documented on
-    lxveos_ui_profile() in lxveos_board.h. gen_board_configs only checks the field is PRESENT (not that it's
-    known), so a typo'd profile (e.g. "touchgui") would validate and emit LXVEOS_UI_PROFILE "touchgui" — a value
-    the GUI/board code has no branch for. Deriving the allow-set from the header keeps the two in sync: add a
-    profile to the header comment and the manifest may use it; use one the header doesn't list and this fails."""
+    """A new UI profile also needs board support."""
     board_h = (ROOT / "components/lxveos_board/include/lxveos_board.h").read_text(encoding="utf-8")
     m = re.search(r"lxveos_ui_profile\s*\(\s*void\s*\)\s*;\s*//\s*(.+)", board_h)
     assert m, "could not find the ui_profile allow-set comment on lxveos_ui_profile() in lxveos_board.h"
     allowed = {p.strip() for p in m.group(1).split("|")}
-    # Sanity floor (non-vacuous): the parsed set must carry the profiles the fleet actually uses, so a
-    # mis-parsed / garbage comment can't let this pass silently.
+    # Check known profiles so a broken parser can't pass with an empty set.
     assert {"headless", "button_gui", "keypad_gui", "touch_gui"} <= allowed, \
         f"ui_profile allow-set parsed from lxveos_board.h looks wrong: {sorted(allowed)}"
     for bid, b in BOARDS.items():
@@ -148,8 +135,7 @@ def test_board_ui_profiles_are_a_known_set():
 
 
 def test_display_pins_emitted_when_present():
-    """A display board with a `pins` block emits LXVEOS_DISP_HAS_PINS 1 plus one define per line
-    matching the manifest; boards without pins emit LXVEOS_DISP_HAS_PINS 0 and no pin defines."""
+    """Missing pin data must never produce usable GPIO definitions."""
     for bid, b in BOARDS.items():
         d = b.get("display", {})
         if not d.get("present"):
@@ -170,7 +156,7 @@ def test_display_pins_emitted_when_present():
 
 
 def test_cyd_pins_match_verified_pinout():
-    """Guard the flagship CYD pinout against silent manifest drift (community-verified constants)."""
+    """These constants come from the community pinout for the classic CYD."""
     h = g.board_info_h("cyd_2432S028_classic", BOARDS["cyd_2432S028_classic"])
     for line in ("#define LXVEOS_DISP_PIN_SCLK     14", "#define LXVEOS_DISP_PIN_MOSI     13",
                  "#define LXVEOS_DISP_PIN_MISO     12", "#define LXVEOS_DISP_PIN_CS       15",
@@ -180,8 +166,7 @@ def test_cyd_pins_match_verified_pinout():
 
 
 def test_cyd_backlight_and_gap_defines():
-    """The CYD emits its backlight drive (PWM, active-HIGH) and panel gap (0/0) so the BSP configures LEDC
-    dimming + esp_lcd_panel_set_gap from the manifest rather than hard-coded constants."""
+    """The CYD uses active-high PWM and an unshifted display window."""
     h = g.board_info_h("cyd_2432S028_classic", BOARDS["cyd_2432S028_classic"])
     for line in ("#define LXVEOS_DISP_BL_PWM       1",
                  "#define LXVEOS_DISP_BL_ACTIVE_LEVEL 1",
@@ -191,8 +176,7 @@ def test_cyd_backlight_and_gap_defines():
 
 
 def test_backlight_gap_defines_track_pins():
-    """The backlight-drive + gap defines are emitted exactly when the pin block is (they sit inside the same
-    has-pins guard the BSP compiles against); a display board without verified pins emits none of them."""
+    """The board code reads these values only when the pin block exists."""
     bl_gap = ("LXVEOS_DISP_BL_PWM", "LXVEOS_DISP_BL_ACTIVE_LEVEL", "LXVEOS_DISP_GAP_X", "LXVEOS_DISP_GAP_Y")
     for bid, b in BOARDS.items():
         h = g.board_info_h(bid, b)
@@ -205,8 +189,7 @@ def test_backlight_gap_defines_track_pins():
 
 
 def test_cyd_touch_pins_emitted():
-    """The CYD's XPT2046 touch controller emits a LXVEOS_TOUCH_* block (controller + the verified separate-bus
-    pinout) so the BSP can bring up a pointer indev; the pins match the community-verified manifest values."""
+    """The classic CYD uses a dedicated bus for the XPT2046."""
     h = g.board_info_h("cyd_2432S028_classic", BOARDS["cyd_2432S028_classic"])
     for line in ("#define LXVEOS_TOUCH_HAS_PINS    1",
                  '#define LXVEOS_TOUCH_CONTROLLER  "XPT2046"',
@@ -219,9 +202,7 @@ def test_cyd_touch_pins_emitted():
 
 
 def test_cyd_35_st7796_and_shared_bus_touch():
-    """The 3.5" CYD (ESP32-3248S035R) is a FIXED ST7796 panel (no runtime probe) whose XPT2046 touch SHARES the
-    display's SPI bus — both are compile-time flags the BSP branches on (create_panel picks ST7796; create_touch
-    attaches to the display host instead of init-ing a 2nd bus). Regression for the board-add."""
+    """The 3.5-inch CYD uses a fixed ST7796. Touch shares its SPI bus, so a second bus initialization would fail."""
     h = g.board_info_h("cyd_3248S035_r", BOARDS["cyd_3248S035_r"])
     for line in ('#define LXVEOS_DISP_DRIVER       "ST7796"',
                  "#define LXVEOS_DISP_DRIVER_IS_ST7796 1",
@@ -233,13 +214,12 @@ def test_cyd_35_st7796_and_shared_bus_touch():
                  "#define LXVEOS_TOUCH_PIN_CS      33",
                  "#define LXVEOS_TOUCH_PIN_IRQ     36"):
         assert line in h, f"cyd_3248S035_r config drift: missing `{line}`"
-    # Shared-bus means the touch's SCLK/MOSI/MISO equal the display's (only cs/irq differ).
+    # Chip select and IRQ can differ on a shared bus.
     assert "#define LXVEOS_TOUCH_PIN_SCLK    14" in h and "#define LXVEOS_DISP_PIN_SCLK     14" in h
 
 
 def test_classic_cyd_unaffected_by_st7796_addition():
-    """Backward-compat: the classic 2.8" CYD stays a runtime-probe board with its OWN touch bus — the new
-    ST7796 / shared-bus flags are both 0, so adding the 3.5" board didn't change the classic's bring-up."""
+    """The 2.8-inch CYD still probes the panel and uses separate touch pins."""
     h = g.board_info_h("cyd_2432S028_classic", BOARDS["cyd_2432S028_classic"])
     assert "#define LXVEOS_DISP_DRIVER_IS_ST7796 0" in h
     assert "#define LXVEOS_TOUCH_SHARES_DISPLAY_BUS 0" in h
@@ -247,8 +227,7 @@ def test_classic_cyd_unaffected_by_st7796_addition():
 
 
 def test_touch_block_absent_without_verified_pins():
-    """A board with no touch controller (or a pin-less touch entry) emits LXVEOS_TOUCH_HAS_PINS 0 and no touch
-    pin defines (honesty rule — the generator never invents a touch pinout)."""
+    """A controller name alone cannot establish the touch wiring."""
     for bid, b in BOARDS.items():
         _tit, tpins = g._touch_with_pins(b.get("input") or [])
         h = g.board_info_h(bid, b)
@@ -258,8 +237,7 @@ def test_touch_block_absent_without_verified_pins():
 
 
 def test_input_summary_emitted():
-    """board_info.h carries LXVEOS_INPUT_COUNT matching the manifest and an LXVEOS_INPUT_LIST X-macro
-    with one X(...) row per input device (none on headless boards)."""
+    """Headless boards need an empty input list and a zero count."""
     for bid, b in BOARDS.items():
         h = g.board_info_h(bid, b)
         n = len(b.get("input") or [])
@@ -274,14 +252,11 @@ def test_validation_catches_broken_board():
                       "ui_profile": "x", "features": {"wifi": "maybe"},
                       "display": {"present": True}}}
     errs = g.validate_manifest(bad)
-    # id charset, chip!=target, bad flash size, missing csv, bad feature value, + 5 display fields
     assert len(errs) >= 8, errs
 
 
 def test_validation_catches_fixed_driver_without_selector():
-    """A present, fixed (non-runtime-probe) display driver that isn't in FIXED_DISPLAY_DRIVERS is rejected —
-    it would otherwise reach create_panel()'s #else and fail the build with a compile #error (or, before the
-    guard, silently mis-probe). A runtime-probe board with the same 'unknown' driver string is fine."""
+    """Only runtime probes can resolve a panel without a fixed selector."""
     base = {"chip": "esp32", "flash_size": "4MB",
             "build": {"idf_target": "esp32", "partition_csv": "partitions/default.csv"}, "ui_profile": "x"}
     fixed = {"B": {**base, "display": {"present": True, "driver": "ZZ9999", "native_w": 100, "native_h": 100,

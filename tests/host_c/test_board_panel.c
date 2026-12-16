@@ -1,7 +1,3 @@
-// Host test for the pure board-layer panel helper (components/lxveos_board/src/lxveos_board_panel.c): the
-// classic-CYD RDID4 0xD3 -> driver-name decision, off-target with no ESP-IDF. Guards the ILI9341 (00 93 41)
-// vs ST7789 split that create_panel() reports to bsp_display_panel()/the CC status line — a regression here
-// would mislabel the panel driver on a real CYD.
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>

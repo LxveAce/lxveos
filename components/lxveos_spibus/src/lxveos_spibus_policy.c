@@ -1,7 +1,4 @@
-// lxveos_spibus_policy — the pure refcount state machine for the shared SPI3 bus manager (see
-// lxveos_spibus.h). No ESP-IDF, no hardware: it just decides, from the current refcount and the requested
-// operation, whether the physical bus must be initialised, freed, or left alone. lxveos_spibus.c calls these
-// to gate its spi_bus_initialize()/spi_bus_free() calls; the host test drives them directly.
+// The policy stays independent of ESP-IDF so tests can exercise it without a bus.
 #include "lxveos_spibus.h"
 
 #include <stddef.h>   // NULL

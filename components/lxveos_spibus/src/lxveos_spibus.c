@@ -1,7 +1,4 @@
-// lxveos_spibus — refcounted shared SPI3 bus manager (see lxveos_spibus.h). Holds the one static refcount and
-// turns the pure policy decisions (lxveos_spibus_policy.c) into the actual spi_bus_initialize()/spi_bus_free()
-// calls, so the CC1101 and nRF24 add-ons can share SPI3 without one freeing it under the other. Not
-// thread-safe against itself: callers (the subghz / nrf24 begin/end paths) run from the single console task.
+// The shared reference count has no lock. All callers run in one console task.
 #include "lxveos_spibus.h"
 
 #include "esp_log.h"

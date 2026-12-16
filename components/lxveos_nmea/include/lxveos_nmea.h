@@ -1,9 +1,5 @@
 #pragma once
-// lxveos_nmea — dependency-free (libc-only) NMEA-0183 GPS sentence parser: checksum verification plus the
-// GxRMC / GxGGA position sentences (latitude/longitude in decimal degrees, fix quality, UTC time). Kept a
-// standalone component so it unit-tests on the host (tests/host_c/test_nmea.c) with real sentence fixtures.
-// The GPS wardrive-log op (wardrive_log) stays implemented:false until a GPS module is wired to hardware;
-// this is only the pure parser core, verified in CI.
+// NMEA-0183 fixes can be parsed without a GPS receiver or an ESP-IDF build.
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -12,7 +8,6 @@
 extern "C" {
 #endif
 
-// One parsed position fix.
 typedef struct {
     bool    valid;        // the fix is usable: RMC status 'A', or GGA fix_quality > 0
     double  lat;          // decimal degrees, North positive / South negative (0 if the field was empty)

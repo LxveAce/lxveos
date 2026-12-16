@@ -25,17 +25,13 @@ MANIFEST = os.path.join(ROOT, "cyd_boards.json")
 FLASH = {"4MB": "CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y",
          "8MB": "CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y",
          "16MB": "CONFIG_ESPTOOLPY_FLASHSIZE_16MB=y"}
-# feature keys whose value is boolean True -> compile the module in (HAS_*). "addon" strings are
-# left out (not compiled by default; unlocked at runtime by the capability probe).
+# Only built-in features get HAS_* flags.
 HAS_KEYS = ("wifi", "ble", "bt_classic", "display", "ir_rx", "ir_tx", "gps", "subghz", "nrf24", "nfc", "storage")
-# feature keys that can be an "addon" (external module on operator pins) -> CONFIG_LXVEOS_ADDON_*. The op
-# catalog reports these "attachable" when not built-in. wifi/ble/bt_classic/display are soldered silicon, never
-# add-ons. Must match the CONFIG_LXVEOS_ADDON_* symbols declared in components/lxveos_config/Kconfig.
+# Keep these names in sync with CONFIG_LXVEOS_ADDON_* in Kconfig.
+# Soldered hardware cannot be an add-on.
 ADDON_KEYS = ("storage", "gps", "ir_rx", "ir_tx", "subghz", "nrf24", "nfc")
-# ESP32 families LxveOS targets. An idf_target outside this set can't be built by ESP-IDF v6.
 KNOWN_TARGETS = ("esp32", "esp32s2", "esp32s3", "esp32c2", "esp32c3", "esp32c5", "esp32c6", "esp32h2", "esp32p4")
-# Feature-map values allowed by the manifest's honesty rule: compiled-in (True), absent (False),
-# or runtime-unlockable hardware add-on ("addon").
+# The string "addon" distinguishes optional hardware from a missing feature.
 FEATURE_VALUES = (True, False, "addon")
 # The C preprocessor can't compare driver strings. Fixed panels need a numeric
 # selector and a matching create_panel() branch. Names must contain only letters
@@ -45,10 +41,10 @@ FIXED_DISPLAY_DRIVERS = ("ST7796", "ST7789V2", "AXS15231B")
 
 
 def validate_manifest(boards, root=ROOT):
-    """Return a list of human-readable problems with the manifest (empty == valid). Catches the classes
-    that would otherwise silently emit a broken/wrong board image or only fail deep in the ESP-IDF build:
-    unknown flash size (silently dropped), unknown/mismatched target, a partition CSV that doesn't exist,
-    an incomplete display block, a stray feature value, and top-level vs build.psram drift."""
+    """Return the manifest errors, or an empty list for a valid manifest.
+
+    Check the target, flash size, partition file, display fields, features
+    and both PSRAM declarations before generating a board image."""
     errs = []
     if not isinstance(boards, dict) or not boards:
         return ["manifest 'boards' is missing or empty"]
@@ -98,13 +94,12 @@ def validate_manifest(boards, root=ROOT):
                             ("hal_backend", bool(d.get("hal_backend")))):
                 if not ok:
                     errs.append(f"{p} display.present but '{key}' missing/invalid")
-            # A fixed (non-runtime-probe) driver must have a create_panel selector, else create_panel would
-            # silently fall through to the classic-CYD 0xD3 heuristic on a panel it doesn't fit.
+            # The classic CYD probe cannot identify a fixed panel.
             drv = d.get("driver") or ""
             if drv and not d.get("runtime_probe") and drv not in FIXED_DISPLAY_DRIVERS:
                 errs.append(f"{p} fixed display.driver {drv!r} has no create_panel selector "
                             f"(add it to FIXED_DISPLAY_DRIVERS + a create_panel branch)")
-            # optional GPIO pinout — if present it must be an object of valid pin ints (-1 = tied/none).
+            # A pin number of -1 means tied or absent.
             pins = d.get("pins")
             if pins is not None:
                 if not isinstance(pins, dict):
@@ -115,7 +110,6 @@ def validate_manifest(boards, root=ROOT):
                             continue
                         if not isinstance(pv, int) or pv < -1 or pv > 48:
                             errs.append(f"{p} display.pins.{pk}={pv!r} must be an int in [-1,48]")
-        # input pinouts — same rule as display pins (verified ints in [-1,48]); an input's `pins` is optional.
         for it in (b.get("input") or []):
             ipins = it.get("pins") if isinstance(it, dict) else None
             if ipins is None:
@@ -155,15 +149,15 @@ def sdkconfig_lines(bid, b):
         if feats.get(k) is True:
             out.append(f"CONFIG_LXVEOS_HAS_{k.upper()}=y")
         elif feats.get(k) == "addon" and k in ADDON_KEYS:
-            # An attachable external module (CC1101/nRF24/PN532/IR/GPS/SD): not compiled in, but the op
-            # catalog reports it "attachable" (vs a flat "unavailable") via CONFIG_LXVEOS_ADDON_*.
+            # An attachable module needs a separate flag because it isn't built in.
             out.append(f"CONFIG_LXVEOS_ADDON_{k.upper()}=y")
     return "\n".join(out) + "\n"
 
 
 def _touch_with_pins(inputs):
-    """The first SPI touch controller carrying a verified pin set, or (None, None). Feeds the LXVEOS_TOUCH_*
-    block the BSP uses to bring up an LVGL pointer indev; a pin-less touch entry stays HAS_PINS 0 (honesty)."""
+    """Return the first SPI touch controller with verified pins or (None, None).
+
+    An unverified pinout leaves LXVEOS_TOUCH_HAS_PINS disabled."""
     need = ("sclk", "mosi", "miso", "cs")
     for it in inputs:
         if not isinstance(it, dict) or it.get("class") != "touch":
@@ -186,9 +180,7 @@ def board_info_h(bid, b):
              f'#define LXVEOS_UI_PROFILE        "{b.get("ui_profile","headless")}"',
              f'#define LXVEOS_HAS_DISPLAY       {1 if present else 0}']
     if present:
-        # Compile-time driver selector for the SPI create_panel path: a fixed-driver panel can't be #if'd on
-        # the driver STRING, so emit one numeric flag per known fixed driver (create_panel #if's on them). The
-        # classic CYD is a runtime probe (ILI9341 vs ST7789) and leaves them all 0.
+        # Only fixed panels get selectors. The classic CYD chooses its driver at boot.
         drv = d.get("driver") or ""
         lines.append(f'#define LXVEOS_DISP_DRIVER       {s(d.get("driver"))}')
         lines += [f'#define LXVEOS_DISP_DRIVER_IS_{fd} {1 if drv == fd else 0}'
@@ -200,9 +192,8 @@ def board_info_h(bid, b):
             f'#define LXVEOS_DISP_BUS          {s(d.get("bus"))}',
             f'#define LXVEOS_DISP_BACKEND      {s(d.get("hal_backend"))}',
         ]
-        # GPIO pinout — emitted only when the manifest carries a verified `pins` block (many boards
-        # still have pins=null). LXVEOS_DISP_HAS_PINS gates the esp_lcd SPI bring-up in lxveos_board;
-        # -1 means the line is tied/absent (e.g. RST tied to EN). BL pin comes from display.backlight.
+        # Keep displays disabled until the manifest has verified pins.
+        # A reset pin tied to EN uses -1. Backlight pins live in display.backlight.
         pd = d.get("pins")
         pins = pd if isinstance(pd, dict) else {}
         need = ("sclk", "mosi", "cs", "dc")  # minimum to open an SPI panel-IO handle
@@ -219,19 +210,16 @@ def board_info_h(bid, b):
                 f'#define LXVEOS_DISP_PIN_DC       {pins.get("dc", -1)}',
                 f'#define LXVEOS_DISP_PIN_RST      {pins.get("rst", -1)}',
                 f'#define LXVEOS_DISP_PIN_BL       {bl_pin if isinstance(bl_pin, int) else -1}',
-                # Backlight drive: LEDC PWM (dimmable) vs plain GPIO on/off, and the level that means "on"
-                # (BL is active-HIGH on the CYD). The BSP configures LEDC when BL_PWM, else a push-pull GPIO.
+                # The CYD backlight is active high.
                 f'#define LXVEOS_DISP_BL_PWM       {1 if bl.get("pwm") else 0}',
                 f'#define LXVEOS_DISP_BL_ACTIVE_LEVEL {1 if bl.get("active_level", 1) else 0}',
-                # Panel column/row offset (esp_lcd_panel_set_gap): a controller's visible-window origin can be
-                # shifted from the RAM origin (common on ST7789 cuts). 0/0 on the CYD; carried so a shifted
-                # panel is a manifest edit, not a code change. col_offset/row_offset are null-safe -> 0.
+                # Some ST7789 panels start the visible area away from the RAM origin.
+                # Missing offsets default to zero, as on the CYD.
                 f'#define LXVEOS_DISP_GAP_X        {d.get("col_offset") or 0}',
                 f'#define LXVEOS_DISP_GAP_Y        {d.get("row_offset") or 0}',
             ]
-    # Input devices as an X-macro list so the board layer can iterate them at compile time:
-    #   #define X(class, controller, bus, lvgl_indev) ...   then   LXVEOS_INPUT_LIST(X)
-    # Empty (LXVEOS_INPUT_COUNT 0, empty list) on headless boards.
+    # The X-macro lets the board layer enumerate inputs at compile time.
+    # Headless boards have an empty list.
     inputs = b.get("input") or []
     lines.append(f'#define LXVEOS_INPUT_COUNT       {len(inputs)}')
     if inputs:
@@ -241,9 +229,7 @@ def board_info_h(bid, b):
         lines.append("#define LXVEOS_INPUT_LIST(X) \\\n" + " \\\n".join(rows))
     else:
         lines.append("#define LXVEOS_INPUT_LIST(X)")
-    # Touch controller pinout (parallel to the display pins): emitted only when a touch input carries a
-    # verified pin set, so the BSP can bring up an XPT2046 LVGL pointer indev. LXVEOS_TOUCH_HAS_PINS gates it;
-    # -1 == absent (e.g. no IRQ line). A pin-less touch entry stays HAS_PINS 0 (honesty rule).
+    # Enable touch only for a verified pinout. An absent IRQ uses -1.
     tit, tpins = _touch_with_pins(inputs)
     lines.append(f'#define LXVEOS_TOUCH_HAS_PINS    {1 if tpins is not None else 0}')
     if tit is not None and tpins is not None:
